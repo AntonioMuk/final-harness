@@ -4,7 +4,7 @@
  * loopback HTTP.
  * @see [Remote `imConnector`](../README.md#remote-imconnector)
  */
-import { addAbortListener } from 'node:events'
+import { addAbortListener } from '@deepseek-ai/dsh-runtime-compat'
 import { isAbsolute } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { Status } from '@deepseek-ai/cordis-plugin-im-core'

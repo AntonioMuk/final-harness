@@ -4,7 +4,7 @@
  */
 
 import { constants as bufferConstants } from 'node:buffer'
-import { createZstdDecompress } from 'node:zlib'
+import { createZstdDecompress } from '@deepseek-ai/dsh-runtime-compat'
 import type { ZstdFrameDecoder, ZstdFrameRange } from './zstd.ts'
 
 const DECODE_CHUNK_SIZE = 1024 * 1024

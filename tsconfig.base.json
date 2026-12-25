@@ -615,6 +615,7 @@
       "@deepseek-ai/dsh-latest-reminder": ["./packages/context/latest-reminder/src"],
       "@deepseek-ai/dsh-launch-environment": ["./packages/util/launch-environment/src"],
       "@deepseek-ai/dsh-lazy-require": ["./packages/util/lazy-require/src"],
+      "@deepseek-ai/dsh-runtime-compat": ["./packages/util/runtime-compat/src"],
       "@deepseek-ai/dsh-linear": ["./packages/connector/linear/src"],
       "@deepseek-ai/dsh-llm": ["./packages/llm/llm/src"],
       "@deepseek-ai/dsh-llm-deepseek": ["./packages/llm/llm-deepseek/src"],

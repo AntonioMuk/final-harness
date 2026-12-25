@@ -3,8 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { link, open, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
-import { promisify } from 'node:util'
-import { constants, zstdCompress, zstdDecompress } from 'node:zlib'
+import { zstdCompressAsync as compress, zstdDecompressAsync as decompress, zlibConstants as constants } from '@deepseek-ai/dsh-runtime-compat'
 import { z } from 'zod'
 import { KNOWN_SESSION_EVENT_TYPES, SESSION_FORMAT_VERSION, SessionLogOffset as logOffset } from '@deepseek-ai/dsh-session'
 import type { SessionEvent, SessionHeader, SessionLogOffset } from '@deepseek-ai/dsh-session'
@@ -22,8 +21,6 @@ export const EVENT_CODEC_COLD = 254
 const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
 const MAX_COMPRESSED_BYTES = MAX_ARCHIVE_BYTES + 1024 * 1024
 const DECODE_YIELD_EVENTS = 256
-const compress = promisify(zstdCompress)
-const decompress = promisify(zstdDecompress)
 const archiveHeader = z.object({ id: z.unknown(), version: z.number().int(), inheritedEventCount: z.unknown().optional() }).loose()
 
 /** Validate a database locator before using it to construct a file path. */

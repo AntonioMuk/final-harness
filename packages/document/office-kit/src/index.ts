@@ -2,6 +2,7 @@
  * Host Office provider: reusable LibreOffice Kit converters, Poppler PDF rasterization through short-lived
  * subprocesses, shared admission, and private disk input/output.
  */
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -503,7 +504,7 @@ export class OfficeKit extends TypertRemoteService {
 
   private async importKit(): Promise<LoadedKit> {
     const { module, resolveEnginePackage } = await this.importEntry(
-      () => import.meta.resolve('@deepseek-ai/libreoffice-kit'), 'LibreOffice Kit',
+      () => resolveModuleUrl('@deepseek-ai/libreoffice-kit', import.meta.url), 'LibreOffice Kit',
     )
     return { module: module as KitModule, resolveEnginePackage }
   }
@@ -522,7 +523,7 @@ export class OfficeKit extends TypertRemoteService {
 
   private async importEditor(): Promise<KitEditorModule> {
     const { module } = await this.importEntry(
-      () => import.meta.resolve('@deepseek-ai/libreoffice-kit/editor'), 'LibreOffice Kit editor',
+      () => resolveModuleUrl('@deepseek-ai/libreoffice-kit/editor', import.meta.url), 'LibreOffice Kit editor',
     )
     return { openDocument: (module as KitEditorModule).openDocument }
   }

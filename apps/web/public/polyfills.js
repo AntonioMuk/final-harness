@@ -336,6 +336,85 @@
     if (typeof Symbol.asyncDispose === 'undefined') define(Symbol, 'asyncDispose', Symbol('Symbol.asyncDispose'))
   }
 
+  define(Object, 'groupBy', function groupBy(items, callback) {
+    var result = Object.create(null)
+    var index = 0
+    Array.from(items).forEach(function (item) {
+      var key = callback(item, index++)
+      if (Object.prototype.hasOwnProperty.call(result, key)) result[key].push(item)
+      else result[key] = [item]
+    })
+    return result
+  })
+
+  define(Map, 'groupBy', function mapGroupBy(items, callback) {
+    var result = new Map()
+    var index = 0
+    Array.from(items).forEach(function (item) {
+      var key = callback(item, index++)
+      if (result.has(key)) result.get(key).push(item)
+      else result.set(key, [item])
+    })
+    return result
+  })
+
+  if (typeof Set !== 'undefined') {
+    define(Set.prototype, 'union', function union(other) {
+      var result = new Set(this)
+      other.forEach(function (value) { result.add(value) })
+      return result
+    })
+    define(Set.prototype, 'intersection', function intersection(other) {
+      var source = new Set(other)
+      var result = new Set()
+      this.forEach(function (value) { if (source.has(value)) result.add(value) })
+      return result
+    })
+    define(Set.prototype, 'difference', function difference(other) {
+      var excluded = new Set(other)
+      var result = new Set()
+      this.forEach(function (value) { if (!excluded.has(value)) result.add(value) })
+      return result
+    })
+    define(Set.prototype, 'symmetricDifference', function symmetricDifference(other) {
+      var otherSet = new Set(other)
+      var result = new Set()
+      var self = this
+      this.forEach(function (value) { if (!otherSet.has(value)) result.add(value) })
+      otherSet.forEach(function (value) { if (!self.has(value)) result.add(value) })
+      return result
+    })
+    define(Set.prototype, 'isSubsetOf', function isSubsetOf(other) {
+      var target = new Set(other)
+      var subset = true
+      this.forEach(function (value) { if (!target.has(value)) subset = false })
+      return subset
+    })
+    define(Set.prototype, 'isSupersetOf', function isSupersetOf(other) {
+      var superset = true
+      var self = this
+      other.forEach(function (value) { if (!self.has(value)) superset = false })
+      return superset
+    })
+    define(Set.prototype, 'isDisjointFrom', function isDisjointFrom(other) {
+      var disjoint = true
+      var self = this
+      other.forEach(function (value) { if (self.has(value)) disjoint = false })
+      return disjoint
+    })
+  }
+
+  define(Array, 'fromAsync', function fromAsync(items, mapFn) {
+    return (async function () {
+      var output = []
+      var index = 0
+      for await (var item of items) {
+        output.push(mapFn === undefined ? item : await mapFn(item, index++))
+      }
+      return output
+    })()
+  })
+
   define(Math, 'sumPrecise', function sumPrecise(items) {
     var list = Array.from(items)
     var sum = 0

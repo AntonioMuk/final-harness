@@ -32,15 +32,6 @@ function caption() {
   return { host, buttons, labels }
 }
 
-it('offers only minimize and dismiss in the fixed welcome locale', () => {
-  installLinuxCaption('zh-CN')
-  const { buttons, labels } = caption()
-  expect(labels()).toEqual([['最小化', '最小化'], ['关闭', '关闭']])
-  for (const button of buttons) button.click()
-  expect(send.mock.calls).toEqual([[DESKTOP_IPC.linuxCaption, 'minimize'], [DESKTOP_IPC.linuxCaption, 'dismiss']])
-  expect(ipcRenderer.listenerCount(DESKTOP_IPC.linuxMaximized)).toBe(0)
-})
-
 it('updates workspace labels and maximized state until pagehide', async () => {
   installLinuxCaption()
   const { host, buttons, labels } = caption()

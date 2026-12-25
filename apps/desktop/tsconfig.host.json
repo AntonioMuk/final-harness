@@ -58,9 +58,9 @@
     },
     {
       "path": "../../packages/util/values"
+    },
+    {
+      "path": "../../packages/util/runtime-compat"
     }
-  ],
-  "exclude": [
-    "src/client"
   ]
 }

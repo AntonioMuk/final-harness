@@ -1,6 +1,6 @@
 /** Credential-free YAML retrieval with a complete-response deadline and size limit. */
 import { createHash } from 'node:crypto'
-import { aborted } from 'node:util'
+import { aborted } from '@deepseek-ai/dsh-runtime-compat'
 import { CONFIG_ENDPOINT } from './config.ts'
 import { JSON_SCHEMA, load } from 'js-yaml'
 import { configurationSchema, type Configuration } from './protocol.ts'

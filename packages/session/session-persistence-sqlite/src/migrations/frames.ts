@@ -6,8 +6,8 @@
  * layout. Its statements are the files of `resources/sql/upgrade/1-to-2/`; it
  * reads no other SQL file except the version 2 schema it writes. @module
  */
-import type { DatabaseSync } from 'node:sqlite'
-import { zstdDecompressSync } from 'node:zlib'
+import type { DatabaseSync } from '@deepseek-ai/dsh-runtime-compat'
+import { zstdDecompressSync } from '@deepseek-ai/dsh-runtime-compat'
 import { z } from 'zod'
 import { decodeEnvelope } from '../codec.ts'
 import type { StoredEnvelope } from '../codec.ts'

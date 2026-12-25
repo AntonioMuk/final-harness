@@ -1,5 +1,6 @@
 /** Host controller that owns the Inspector Worker and Host observation source. */
 
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { MessageChannel, Worker, type MessagePort, type WorkerOptions } from 'node:worker_threads'
@@ -414,7 +415,7 @@ function spawnWorker(boot: InspectorWorkerBoot<MessagePort>): Worker {
     return new Worker(new URL('./worker.js', import.meta.url), options)
   }
   const workerEntry = new URL('../../worker/entry.ts', import.meta.url)
-  const tsxEsmApiEntry = import.meta.resolve('tsx/esm/api')
+  const tsxEsmApiEntry = resolveModuleUrl('tsx/esm/api', import.meta.url)
   const bootstrap = [
     `import { register } from ${JSON.stringify(tsxEsmApiEntry)}`,
     'register()',

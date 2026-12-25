@@ -5,11 +5,11 @@
  * lock, failure or cancellation deletes the repository, except when an individual file exceeds its read limit.
  */
 import { createHash } from 'node:crypto'
-import { addAbortListener } from 'node:events'
+import { addAbortListener } from '@deepseek-ai/dsh-runtime-compat'
 import { existsSync, type Dirent } from 'node:fs'
 import { mkdir, mkdtemp, readdir, rename, rm, stat, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
-import { execa } from 'execa'
+import { execa } from './exec.ts'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { scrubbedParentEnv } from '@deepseek-ai/dsh-subprocess'
 import { DetailFailure, readmeName, type FoundFile } from '@deepseek-ai/dsh-plugin-detail'

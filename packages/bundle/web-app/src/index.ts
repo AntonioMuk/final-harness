@@ -5,6 +5,7 @@
  * @module @deepseek-ai/dsh-web-app
  */
 
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -75,7 +76,7 @@ export const Config: z<Config> = z.object({
 /** Environment variable naming the advertised URL of this Web GUI. */
 const DSH_WEB_URL = 'DSH_WEB_URL' as const
 
-const BROWSER_OPENER_MODULE = import.meta.resolve('open')
+const BROWSER_OPENER_MODULE = resolveModuleUrl('open', import.meta.url)
 
 const BROWSER_OPENER_PROGRAM = `
 try {

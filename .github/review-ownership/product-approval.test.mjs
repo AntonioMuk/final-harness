@@ -51,7 +51,7 @@ test('matches the repository Product Approval include and exclude path patterns'
   const repositoryGlobs = compileApprovalGlobs(policyPaths)
   const included = [
     'apps/desktop/src/main.ts',
-    'apps/desktop/src/client/WelcomePage.tsx',
+    'apps/desktop/src/host-rpc.ts',
     'apps/desktop/src/assets/icon.png',
     'packages/account/deepseek-account/locale/en.json',
     'packages/client/ui-chat/locale/sub/zh.json',

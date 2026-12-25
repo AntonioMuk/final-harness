@@ -47,6 +47,8 @@
     "package:desktop:win:x64": "pnpm --filter @deepseek-ai/dsh-desktop run package:win:x64",
     "package:desktop:win:x64:unsigned": "pnpm --filter @deepseek-ai/dsh-desktop run package:win:x64:unsigned",
     "package:desktop:win:x64:dir": "pnpm --filter @deepseek-ai/dsh-desktop run package:win:x64:dir",
+    "package:desktop:win:x64:win7": "pnpm --filter @deepseek-ai/dsh-desktop run package:win:x64:win7",
+    "package:desktop:win:x64:win7:dir": "pnpm --filter @deepseek-ai/dsh-desktop run package:win:x64:win7:dir",
     "package:desktop:win:arm64": "pnpm --filter @deepseek-ai/dsh-desktop run package:win:arm64",
     "package:desktop:win:arm64:unsigned": "pnpm --filter @deepseek-ai/dsh-desktop run package:win:arm64:unsigned",
     "package:desktop:win:arm64:dir": "pnpm --filter @deepseek-ai/dsh-desktop run package:win:arm64:dir",

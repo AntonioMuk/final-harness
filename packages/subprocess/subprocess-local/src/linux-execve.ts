@@ -1,6 +1,7 @@
 /** Lazy libc execve and descriptor bindings used by the one-shot Linux bootstrap. */
 
-import { getSystemErrorMessage, getSystemErrorName } from 'node:util'
+import { getSystemErrorMessage } from '@deepseek-ai/dsh-runtime-compat'
+import { getSystemErrorName } from 'node:util'
 import { SUBPROCESS_CONTROL_FD } from '@deepseek-ai/dsh-subprocess/control'
 import { createLazyRequire } from '@deepseek-ai/dsh-lazy-require'
 

@@ -6,7 +6,7 @@ import type { TranslationProvider, TranslationRequest, TranslationSpec } from '.
 import { TranslationError } from './error.ts'
 import { anonymousRecipe, translateText } from './provider.ts'
 import { TranslationStorage } from './storage.ts'
-import { addAbortListener } from 'node:events'
+import { addAbortListener } from '@deepseek-ai/dsh-runtime-compat'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { translateWithAuxiliaryModel } from './llm.ts'
 import type { TranslationIdentity } from './types.ts'

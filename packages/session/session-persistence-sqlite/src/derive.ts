@@ -5,7 +5,7 @@
  * columns, the per-Session view, versioning and rebuilding. Events remain the
  * only authority: a derived table can be dropped and refilled at any time. @module
  */
-import type { DatabaseSync, SQLInputValue, StatementSync } from 'node:sqlite'
+import type { DatabaseSync, SQLInputValue, StatementSync } from '@deepseek-ai/dsh-runtime-compat'
 import { z } from 'zod'
 import { decodeEnvelope } from './codec.ts'
 import type { StoredEnvelope } from './codec.ts'

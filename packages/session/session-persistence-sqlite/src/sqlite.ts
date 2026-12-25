@@ -3,7 +3,7 @@ import { LiveWriteBuffer } from './buffer.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Branded } from '@deepseek-ai/dsh-brand'
-import type { DatabaseSync, StatementSync } from 'node:sqlite'
+import type { DatabaseSync, StatementSync } from '@deepseek-ai/dsh-runtime-compat'
 import { mkdir, open, rename, stat, readdir, realpath, rm } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { setImmediate, setTimeout as delay } from 'node:timers/promises'
@@ -404,7 +404,7 @@ export class SqliteStore {
     catch (error: unknown) {
       if (error === null || typeof error !== 'object' || !('code' in error) || error.code !== 'EEXIST') throw error
     }
-    const { DatabaseSync } = await import('node:sqlite')
+    const { DatabaseSync } = await import('@deepseek-ai/dsh-runtime-compat')
     let db: DatabaseSync | undefined
     try {
       const opened = new DatabaseSync(this.path, { timeout: BUSY_TIMEOUT_MS })

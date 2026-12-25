@@ -199,13 +199,7 @@ async function qualify() {
     console.log('workspace qualification: Host process ready')
     mainWindow = await windowAt('dsh-app://app/')
     await documentReady(mainWindow, `document.querySelector('[class*="frame"]') && window.dshDesktop?.updates`)
-    await waitFor(() => mainWindow.isVisible() || BrowserWindow.getAllWindows().some(window =>
-      window.isVisible() && window.webContents.getURL().endsWith('/welcome.html')), 'workspace or welcome')
-    if (!mainWindow.isVisible()) {
-      const welcome = BrowserWindow.getAllWindows().find(window => window.webContents.getURL().endsWith('/welcome.html'))
-      await welcome.webContents.executeJavaScript('void window.dshWelcome.skip()')
-      await waitFor(() => mainWindow.isVisible(), 'visible workspace')
-    }
+    await waitFor(() => mainWindow.isVisible(), 'visible workspace')
     await waitFor(async () => !await fixture.host.updateTasks('inspect'), 'workspace startup API requests to settle')
     console.log('workspace qualification: startup API requests settled')
     const messages = resolveDesktopLocale(app.getLocale()).messages

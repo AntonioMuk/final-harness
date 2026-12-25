@@ -1,5 +1,6 @@
 /** Managed lark-cli: its location, the download of a missing one, and the JSON output of its commands. */
 
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import { accessSync, constants } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -46,7 +47,7 @@ export class LarkCli {
     private readonly logger: Context['logger'],
   ) {
     if (binDir === undefined) {
-      const root = dirname(fileURLToPath(import.meta.resolve('@larksuite/cli/package.json')))
+      const root = dirname(fileURLToPath(resolveModuleUrl('@larksuite/cli/package.json', import.meta.url)))
       this.executable = join(root, 'bin', executableFileName(process.platform))
       this.installer = join(root, 'scripts', 'install.js')
     } else {

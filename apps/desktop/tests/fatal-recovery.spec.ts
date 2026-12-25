@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { MessageBoxOptions } from 'electron'
-import { CRASH_REPORT_WAIT_MS, CREDENTIALS_RESET_ARGUMENT, DesktopFatalRecovery, relaunchArguments } from '../src/fatal-recovery.ts'
+import { CRASH_REPORT_WAIT_MS, DesktopFatalRecovery, relaunchArguments } from '../src/fatal-recovery.ts'
 import type { CrashReportSource } from '../src/crash-report.ts'
 import { DesktopHostFatalError } from '../src/host-process.ts'
 import { resolveDesktopLocale, type DesktopMessages } from '../src/locale.ts'
@@ -511,7 +511,7 @@ it('treats a confirmation closed without a button as declined', async () => {
   expect(operations.exit).toHaveBeenCalledOnce()
 })
 
-it('moves the document aside only after shutdown, then restarts with the reset notice', async () => {
+it('moves the document aside only after shutdown, then restarts', async () => {
   const { operations, recovery } = pressing(['resetCredentials', 'resetCredentialsConfirm'])
   const stopping = Promise.withResolvers<undefined>()
   const stopped = Promise.withResolvers<undefined>()
@@ -522,14 +522,14 @@ it('moves the document aside only after shutdown, then restarts with the reset n
   stopped.resolve(undefined)
   await pending
   expect(operations.resetCredentials).toHaveBeenCalledExactlyOnceWith(CREDENTIALS_PATH)
-  expect(operations.restart).toHaveBeenCalledExactlyOnceWith('credentials-reset')
+  expect(operations.restart).toHaveBeenCalledExactlyOnceWith()
 })
 
-it('restarts without a notice when the document is already gone', async () => {
+it('restarts when the document is already gone', async () => {
   const { operations, recovery } = pressing(['resetCredentials', 'resetCredentialsConfirm'])
   operations.resetCredentials.mockResolvedValueOnce(undefined)
   await recovery.report(credentialsFailure(), 'host')
-  expect(operations.restart).toHaveBeenCalledExactlyOnceWith(undefined)
+  expect(operations.restart).toHaveBeenCalledExactlyOnceWith()
 })
 
 it.each(PLATFORMS)('reports a failed reset with a retry that does not ask again, on %s', async (platform) => {
@@ -549,7 +549,7 @@ it.each(PLATFORMS)('reports a failed reset with a retry that does not ask again,
   // Three dialogs in all: the retry opened no second confirmation.
   expect(operations.show).toHaveBeenCalledTimes(3)
   expect(operations.resetCredentials).toHaveBeenCalledTimes(2)
-  expect(operations.restart).toHaveBeenCalledExactlyOnceWith('credentials-reset')
+  expect(operations.restart).toHaveBeenCalledExactlyOnceWith()
 })
 
 it('keeps offering the retry while the reset keeps failing, and exits without restarting', async () => {
@@ -581,12 +581,8 @@ it('falls back to the format reason for an entry with neither a name nor a posit
   expect(operations.show.mock.calls[0]![0].detail).toContain(operations.messages().credentialsReasonContent)
 })
 
-it('carries the reset notice into the restart that follows a reset and into no other restart', () => {
+it('drops the executable and forwarded arguments from relaunch arguments', () => {
   const launched = ['/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness', '--updated']
-  expect(relaunchArguments(launched, 'credentials-reset')).toEqual(['--updated', CREDENTIALS_RESET_ARGUMENT])
-  // The process a reset relaunched restarts again for another reason: the notice must not follow it.
-  const afterReset = [...launched, CREDENTIALS_RESET_ARGUMENT]
-  expect(relaunchArguments(afterReset)).toEqual(['--updated'])
-  expect(relaunchArguments(afterReset, 'credentials-reset')).toEqual(['--updated', CREDENTIALS_RESET_ARGUMENT])
+  expect(relaunchArguments(launched)).toEqual(['--updated'])
   expect(relaunchArguments([launched[0]!])).toEqual([])
 })

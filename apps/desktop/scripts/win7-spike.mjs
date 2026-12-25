@@ -80,7 +80,7 @@ function run(executable, args, options = {}) {
 }
 
 function extractJson(stdout, marker) {
-  const line = stdout.split(/\r?\n/).find(value => value.startsWith(marker))
+  const line = stdout.split(/\r?\n/).filter(value => value.startsWith(marker)).at(-1)
   if (line === undefined) return undefined
   try {
     return JSON.parse(line.slice(marker.length))
@@ -178,6 +178,7 @@ app.whenReady().then(async () => {
   await writeFile(join(launcherDir, 'package.json'), JSON.stringify({
     name: 'dsh-win7-spike-launcher', private: true, main: 'main.cjs', type: 'commonjs',
   }, null, 2))
+  const mainElectron22 = join(APP_ROOT, 'lib', 'main-electron22.cjs')
   await writeFile(join(launcherDir, 'main.cjs'), `const { app } = require('electron')
 const { pathToFileURL } = require('node:url')
 app.setPath('userData', ${JSON.stringify(userData)})
@@ -186,20 +187,37 @@ const timer = setTimeout(() => {
   console.log('SPIKE_LAUNCH:' + JSON.stringify({ status: 'timeout', aliveAfterImport: true }))
   app.exit(124)
 }, 10000)
-import(${JSON.stringify(pathToFileURL(targetMain).href)}).then(() => {
-  clearTimeout(timer)
-  console.log('SPIKE_LAUNCH:' + JSON.stringify({ status: 'imported' }))
-  setTimeout(() => app.exit(0), 1000)
-}).catch(error => {
-  clearTimeout(timer)
-  console.log('SPIKE_LAUNCH:' + JSON.stringify({
-    status: 'import-error',
-    name: error?.name,
-    message: error?.message,
-    stack: String(error?.stack || '').split('\\n').slice(0, 6).join('\\n'),
-  }))
-  app.exit(1)
-})
+const bootstrap = ${existsSync(mainElectron22) ? JSON.stringify(mainElectron22) : 'undefined'}
+if (bootstrap !== undefined) {
+  console.log('SPIKE_LAUNCH:' + JSON.stringify({ status: 'cjs-bootstrap-started' }))
+  try {
+    require(bootstrap)
+  } catch (error) {
+    clearTimeout(timer)
+    console.log('SPIKE_LAUNCH:' + JSON.stringify({
+      status: 'import-error',
+      name: error?.name,
+      message: error?.message,
+      stack: String(error?.stack || '').split('\\n').slice(0, 6).join('\\n'),
+    }))
+    app.exit(1)
+  }
+} else {
+  import(${JSON.stringify(pathToFileURL(targetMain).href)}).then(() => {
+    clearTimeout(timer)
+    console.log('SPIKE_LAUNCH:' + JSON.stringify({ status: 'imported' }))
+    setTimeout(() => app.exit(0), 1000)
+  }).catch(error => {
+    clearTimeout(timer)
+    console.log('SPIKE_LAUNCH:' + JSON.stringify({
+      status: 'import-error',
+      name: error?.name,
+      message: error?.message,
+      stack: String(error?.stack || '').split('\\n').slice(0, 6).join('\\n'),
+    }))
+    app.exit(1)
+  })
+}
 `)
   const launchRun = await run(electron.executable, [launcherDir, `--user-data-dir=${userData}`], {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined },
@@ -209,7 +227,14 @@ import(${JSON.stringify(pathToFileURL(targetMain).href)}).then(() => {
     status: 'no-result',
     exitCode: launchRun.status,
     timedOut: launchRun.timedOut,
-    stderr: launchRun.stderr.slice(-2000),
+    stdout: launchRun.stdout.slice(-4000),
+    stderr: launchRun.stderr.slice(-4000),
+  }
+  if (launchRun.stderr.trim() !== '' || launchRun.status !== 0) {
+    launchReport.stdoutTail = launchRun.stdout.slice(-4000)
+    launchReport.stderrTail = launchRun.stderr.slice(-4000)
+    launchReport.exitCode = launchRun.status
+    launchReport.timedOut = launchRun.timedOut
   }
 
   const rootManifest = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'))

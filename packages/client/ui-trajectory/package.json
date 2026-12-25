@@ -101,6 +101,7 @@
     "src"
   ],
   "dependencies": {
+    "@deepseek-ai/dsh-runtime-compat": "workspace:*",
     "@deepseek-ai/dsh-typert-protocol": "workspace:*",
     "zod": "4.6.6",
     "@deepseek-ai/schemastery": "workspace:~"

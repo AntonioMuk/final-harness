@@ -1,4 +1,5 @@
 /** Adapt runner-local import decisions to Node's VM module callbacks. */
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import * as vm from 'node:vm'
 import { readFile } from 'node:fs/promises'
 import { dirname, extname } from 'node:path'
@@ -229,7 +230,7 @@ function resolveImport(specifier: string, parentURL: string): ResolveFnOutput {
       return resolved
     },
   })
-  try { return { url: import.meta.resolve(marker), format } }
+  try { return { url: resolveModuleUrl(marker, import.meta.url), format } }
   finally { hooks.deregister() }
 }
 

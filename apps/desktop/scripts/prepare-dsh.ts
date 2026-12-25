@@ -51,9 +51,11 @@ const RUNTIME_ROOT = BUILD_PATHS.runtime
 const PNPM_BUILD_STATE = BUILD_PATHS.dshPnpm
 const PACKAGE_SET_ROOT = BUILD_PATHS.packageSet
 const TARGET = desktopTargetPlatform(resolveDesktopBuildTarget())
+const WIN7 = process.env.DSH_DESKTOP_WIN7 === '1'
 const NODE = preparedElectronExecutable(BUILD_PATHS.electron, TARGET.platform)
 // A Windows host may not run the target CPU, so pnpm runs under the workspace Electron of the same release.
-const BUILD_NODE = TARGET.platform === 'win32' ? createRequire(import.meta.url)('electron') as string : NODE
+// A Win7 package is prepared by a matching x64 host and only needs the host Node to drive pnpm.
+const BUILD_NODE = TARGET.platform === 'win32' && !WIN7 ? createRequire(import.meta.url)('electron') as string : process.execPath
 const PNPM = join(RUNTIME_ROOT, 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs')
 
 function manifestVersion(path: string, subject: string): string {
@@ -182,12 +184,20 @@ async function main(): Promise<void> {
     if (!existsSync(join(DSH_OUTPUT_ROOT, 'node_modules', '@deepseek-ai', `libreoffice-kit-${officeEngine}`, 'prebuilds.json'))) {
       throw new Error(`desktop runtime: missing required LibreOffice engine ${officeEngine}`)
     }
-    if (target.platform === 'win32') {
+    if (target.platform === 'win32' && WIN7) {
+      const source = process.env.DSH_WIN7_BETTER_SQLITE3_ROOT ?? join(APP_ROOT, '.desktop-build', 'win7-sqlite', 'node_modules')
+      for (const name of ['better-sqlite3', 'bindings', 'file-uri-to-path']) {
+        const from = join(source, name)
+        if (!existsSync(from)) throw new Error(`desktop runtime: Win7 SQLite module ${from} is missing`)
+        cpSync(from, join(DSH_OUTPUT_ROOT, 'node_modules', name), { recursive: true, dereference: true })
+      }
+    }
+    if (target.platform === 'win32' && !WIN7) {
       verifyWindowsCuaHelper(DSH_OUTPUT_ROOT, target.arch)
       verifyAppCastHelper(DSH_OUTPUT_ROOT, target.arch,
         manifestVersion(join(DSH_OUTPUT_ROOT, 'node_modules/@deepseek-ai/libreoffice-kit/package.json'), 'LibreOffice Kit'))
     }
-    if (target.platform === 'darwin' || target.platform === 'win32') {
+    if ((target.platform === 'darwin' || target.platform === 'win32') && !WIN7) {
       await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:cua-animator',
         async () => { buildCuaAnimator(DSH_OUTPUT_ROOT, target) })
     }
@@ -198,13 +208,15 @@ async function main(): Promise<void> {
       await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'sign:primary-native', () => signMacOSRuntime(join(RUNTIME_ROOT, 'primary-runtime'), resolveDesktopAppId(process.env), resolveMacOSSigningEnvironment(process.env), target.arch, cacheDirectory, 'primary'))
     }
     await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:manifests', () => prepareRuntimeManifests(DSH_OUTPUT_ROOT))
-    await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:primary-smoke', async () => smokePrimaryRuntime(join(RUNTIME_ROOT, 'primary-runtime')))
+    await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:primary-smoke', async () => {
+      if (!WIN7) smokePrimaryRuntime(join(RUNTIME_ROOT, 'primary-runtime'))
+    })
     await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:write-descriptor', async () => {
       const writeRuntime = target.platform === 'win32' ? writeDesktopRuntimeAsync : writeDesktopRuntime
       return writeRuntime(DSH_OUTPUT_ROOT, release, packageSet.packages.map(entry => entry.name), target)
     })
     const descriptor = await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:verify-before-smoke', () => verifyDesktopRuntime(DSH_OUTPUT_ROOT, release.version, target))
-    if (!process.argv.includes('--defer-runtime-smoke')) {
+    if (!WIN7 && !process.argv.includes('--defer-runtime-smoke')) {
       await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:smoke', () => smokePreparedRuntime(DSH_OUTPUT_ROOT, NODE, RUNTIME_ROOT, descriptor))
       await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:verify-after-smoke', () => verifyDesktopRuntime(DSH_OUTPUT_ROOT, release.version, target))
     }

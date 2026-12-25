@@ -1,5 +1,6 @@
 /** Validates and atomically installs the bundled execution daemon on an SSH destination. */
 
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { posix } from 'node:path'
@@ -53,7 +54,7 @@ const metadataSchema = z.object({
  */
 export async function loadDaemon(): Promise<DaemonBundle> {
   try {
-    const source = await readFile(new URL(import.meta.resolve('@deepseek-ai/dsh-exec-host/daemon.js')), 'utf8')
+    const source = await readFile(new URL(resolveModuleUrl('@deepseek-ai/dsh-exec-host/daemon.js', import.meta.url)), 'utf8')
     const newline = source.indexOf('\n')
     const line = source.slice(0, newline)
     if (newline < 0 || !line.startsWith(metadataPrefix) || Buffer.byteLength(line) > 4096) throw new Error('missing or oversized daemon metadata banner')

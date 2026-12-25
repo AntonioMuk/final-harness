@@ -1,5 +1,6 @@
 /** Managed wecom-cli location: the platform binary package that `@wecom/cli` installs. */
 
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import { accessSync, constants } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -19,7 +20,7 @@ export function executableFileName(platform: NodeJS.Platform): string {
 function platformDirectory(): string {
   const platformPackage = `@wecom/cli-${process.platform}-${process.arch}`
   try {
-    const require = createRequire(import.meta.resolve('@wecom/cli/package.json'))
+    const require = createRequire(resolveModuleUrl('@wecom/cli/package.json', import.meta.url))
     return join(dirname(require.resolve(`${platformPackage}/package.json`)), 'bin')
   } catch (error) {
     throw new Error(`wecom: ${platformPackage} is not installed; @wecom/cli has no binary for this platform, or set binDir`, { cause: error })

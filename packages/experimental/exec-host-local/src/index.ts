@@ -1,4 +1,5 @@
 /** Local provider: contributes a managed Node execution process to the shared registry. */
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import { fileURLToPath } from 'node:url'
 import { isAbsolute } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
@@ -58,7 +59,7 @@ const configSchema = z.object({
  */
 export function apply(ctx: Context, config: Config): void {
   const resolved = configSchema.parse(config)
-  const daemon = resolved.daemon ?? fileURLToPath(import.meta.resolve('@deepseek-ai/dsh-exec-host/daemon.js'))
+  const daemon = resolved.daemon ?? fileURLToPath(resolveModuleUrl('@deepseek-ai/dsh-exec-host/daemon.js', import.meta.url))
   const transport: ExecHostTransport = {
     async open(context) {
       const executable = await ctx.subprocess.resolveExecutable(resolved.node, undefined, context.signal)

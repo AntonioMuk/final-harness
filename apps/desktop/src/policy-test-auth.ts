@@ -1,6 +1,6 @@
 /** Isolated, process-lifetime Feishu cookies for explicitly configured test policy requests. */
 import { randomUUID } from 'node:crypto'
-import { BrowserWindow, session } from 'electron'
+import { BrowserWindow, net, session } from 'electron'
 import type { DesktopLocale } from './locale.ts'
 
 /** Packaged placeholder document; it is the window's first document and needs no network. */
@@ -58,7 +58,47 @@ export class DesktopPolicyTestAuth {
       || url.username !== '' || url.password !== '') {
       return Promise.reject(new Error('desktop policy: disallowed authenticated request'))
     }
-    return this.browserSession.fetch(url.href, { ...init, credentials: 'include', redirect: 'error', cache: 'no-store' })
+    if (typeof this.browserSession.fetch === 'function') {
+      return this.browserSession.fetch(url.href, { ...init, credentials: 'include', redirect: 'error', cache: 'no-store' })
+    }
+    return this.legacySessionRequest(url.href, init)
+  }
+
+  private legacySessionRequest(url: string, init: RequestInit | undefined): Promise<Response> {
+    return new Promise((resolve, reject) => {
+      const headers = new Headers(init?.headers)
+      const request = net.request({ method: (init?.method ?? 'GET').toUpperCase(), url, session: this.browserSession, redirect: 'error' })
+      headers.forEach((value, name) => { request.setHeader(name, value) })
+      const signal = init?.signal
+      const abort = (): void => {
+        request.abort()
+        reject(signal?.reason ?? new Error('desktop policy request aborted'))
+      }
+      if (signal?.aborted === true) { abort(); return }
+      signal?.addEventListener('abort', abort, { once: true })
+      request.on('response', (response) => {
+        const chunks: Buffer[] = []
+        response.on('data', chunk => { chunks.push(Buffer.from(chunk)) })
+        response.on('end', () => {
+          signal?.removeEventListener('abort', abort)
+          const responseHeaders = new Headers()
+          for (const [name, value] of Object.entries(response.headers)) {
+            for (const entry of Array.isArray(value) ? value : [value]) responseHeaders.append(name, entry)
+          }
+          const empty = response.statusCode === 204 || response.statusCode === 304
+          resolve(new Response(empty ? null : Buffer.concat(chunks), { status: response.statusCode, headers: responseHeaders }))
+        })
+      })
+      request.on('error', (error) => {
+        signal?.removeEventListener('abort', abort)
+        reject(error)
+      })
+      const body = init?.body
+      if (typeof body === 'string') request.write(body)
+      else if (body instanceof ArrayBuffer) request.write(Buffer.from(body))
+      else if (ArrayBuffer.isView(body)) request.write(Buffer.from(body.buffer, body.byteOffset, body.byteLength))
+      request.end()
+    })
   }
 
   /**

@@ -3,7 +3,7 @@
  * watermarks, parent Segment indexing, and the cold payload update trigger
  * without rewriting event or Segment rows. @module
  */
-import type { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from '@deepseek-ai/dsh-runtime-compat'
 import type { Migration } from './types.ts'
 
 const V2_TABLES = ['events', 'segment_paths', 'segments', 'sessions']

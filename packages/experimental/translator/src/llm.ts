@@ -1,5 +1,5 @@
 /** Independent, durably audited translation through the shared auxiliary route. */
-import { addAbortListener } from 'node:events'
+import { addAbortListener } from '@deepseek-ai/dsh-runtime-compat'
 import type { Context } from '@deepseek-ai/cordis'
 import type { AuxiliarySelection, AuxiliarySlot } from '@deepseek-ai/dsh-auxiliary-model'
 import {

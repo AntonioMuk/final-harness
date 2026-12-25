@@ -1,5 +1,6 @@
 /** Isolated Stagehand Workers own CDP connections; the host owns browser processes. */
 
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import { Worker } from 'node:worker_threads'
 import { StagehandDrainError, StagehandError } from './error.ts'
 import type { NativeBrowserConfig, NativeBrowserRuntime } from './native.ts'
@@ -26,7 +27,7 @@ export async function openBrowserWorker(
     worker = new Worker(entry, { workerData: config, execArgv: [], env })
   } else {
     const source = new URL('./worker.ts', import.meta.url)
-    const bootstrap = `import { register } from ${JSON.stringify(import.meta.resolve('tsx/esm/api'))}; register(); await import(${JSON.stringify(source.href)})`
+    const bootstrap = `import { register } from ${JSON.stringify(resolveModuleUrl('tsx/esm/api', import.meta.url))}; register(); await import(${JSON.stringify(source.href)})`
     worker = new Worker(new URL(`data:text/javascript,${encodeURIComponent(bootstrap)}`), { workerData: config, execArgv: [], env })
   }
   let termination: Promise<number> | undefined

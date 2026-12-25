@@ -1,5 +1,6 @@
 /** Thin executable/importable entry for the provider-private runner core. */
 
+import { isMainModule } from '@deepseek-ai/dsh-runtime-compat'
 import { consumeRunnerSelection } from './runner-launch.ts'
 import { reportSpawnRunnerFailure, runSpawnRunner } from './spawn-runner.ts'
 
@@ -15,7 +16,7 @@ export async function runSelectedSubprocessRunner(selection: string): Promise<vo
   }
 }
 
-if (import.meta.main) {
+if (isMainModule(import.meta.url)) {
   const selection = consumeRunnerSelection()
   if (selection === undefined) {
     process.exitCode = 127

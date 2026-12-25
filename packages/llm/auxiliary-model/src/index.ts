@@ -1,5 +1,5 @@
 /** Independent task preferences over the primary model and one shared auxiliary model. */
-import { addAbortListener } from 'node:events'
+import { addAbortListener } from '@deepseek-ai/dsh-runtime-compat'
 import { isDeepStrictEqual } from 'node:util'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import { Context, Service, type Volatile } from '@deepseek-ai/cordis'

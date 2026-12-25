@@ -4,13 +4,30 @@
     "rootDir": "src",
     "outDir": "lib/types"
   },
-  "include": ["src"],
+  "include": [
+    "src"
+  ],
   "references": [
-    { "path": "../../../vendor/cordis" },
-    { "path": "../../../vendor/loader" },
-    { "path": "../../../vendor/schemastery" },
-    { "path": "../llm" },
-    { "path": "../../util/package-manifest" },
-    { "path": "../../settings/settings" }
+    {
+      "path": "../../../vendor/cordis"
+    },
+    {
+      "path": "../../../vendor/loader"
+    },
+    {
+      "path": "../../../vendor/schemastery"
+    },
+    {
+      "path": "../llm"
+    },
+    {
+      "path": "../../util/package-manifest"
+    },
+    {
+      "path": "../../settings/settings"
+    },
+    {
+      "path": "../../util/runtime-compat"
+    }
   ]
 }

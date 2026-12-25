@@ -1,4 +1,5 @@
 /** One serial SenseVoice worker with request-owned cancellation and idle reclamation. */
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import { randomBytes } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import type { Context } from '@deepseek-ai/cordis'
@@ -260,7 +261,7 @@ export class SenseVoiceWorker {
     await mkdir(this.config.dataRoot, { recursive: true })
     const token = randomBytes(32).toString('hex')
     const handle = this.ctx.subprocess.spawn({
-      argv: [process.execPath, ...runtime.worker.endsWith('.ts') ? ['--import', import.meta.resolve('tsx/esm')] : [], runtime.worker, JSON.stringify(Object.assign({}, this.config, runtime))],
+      argv: [process.execPath, ...runtime.worker.endsWith('.ts') ? ['--import', resolveModuleUrl('tsx/esm', import.meta.url)] : [], runtime.worker, JSON.stringify(Object.assign({}, this.config, runtime))],
       cwd: this.config.dataRoot, graceMs: this.config.graceMs,
       env: { DSH_SPEECH_TOKEN: token, ELECTRON_RUN_AS_NODE: '1' },
       stdio: { stdin: 'ignore', stdout: 'pipe', stderr: { maxBytes: this.config.maxLogBytes } },

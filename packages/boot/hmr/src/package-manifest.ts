@@ -1,5 +1,5 @@
 /** Expire Node's cached package configuration for package directories whose manifest changed. */
-import { isUtf8 } from 'node:buffer'
+import { isUtf8 } from '@deepseek-ai/dsh-runtime-compat'
 import { readFileSync, realpathSync } from 'node:fs'
 import { createRequire, isBuiltin } from 'node:module'
 import { basename, dirname, join, sep, toNamespacedPath } from 'node:path'

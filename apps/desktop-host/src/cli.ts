@@ -1,6 +1,7 @@
 /** Public dsh commands using the immutable runtime carried by the Desktop installation. */
 
 import { basename, delimiter, dirname, join, resolve } from 'node:path'
+import { isMainModule, moduleDirname } from '@deepseek-ai/dsh-runtime-compat'
 import { runCli } from '@deepseek-ai/dsh/lib/bin.js'
 
 /**
@@ -33,11 +34,11 @@ export async function runDesktopCli(supportDir: string): Promise<void> {
   })
 }
 
-if (import.meta.main) {
+if (isMainModule(import.meta.url)) {
   if (process.platform === 'win32') {
     const { installWindowsCliSignals } = await import('./windows-cli-signals.ts')
     await installWindowsCliSignals()
   }
-  const runtimeDir = resolve(import.meta.dirname, '../../../..')
+  const runtimeDir = resolve(moduleDirname(import.meta.url), '../../../..')
   await runDesktopCli(join(dirname(runtimeArchivePath(runtimeDir) ?? runtimeDir), 'runtime'))
 }

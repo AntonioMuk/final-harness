@@ -6,15 +6,12 @@
  */
 
 import {
-  constants, zstdCompress, zstdDecompress, type ZstdOptions,
-} from 'node:zlib'
-import { promisify } from 'node:util'
+  zlibConstants as constants, zstdCompressAsync, zstdDecompressAsync, type ZstdOptions,
+} from '@deepseek-ai/dsh-runtime-compat'
 import { NodePrivateZstdFrameDecoder } from './zstd-private-decoder.ts'
 import { PublicZstdFrameDecoder } from './zstd-public-decoder.ts'
 
 const ZSTD_MAGIC = 0xFD2FB528
-const zstdCompressAsync = promisify(zstdCompress)
-const zstdDecompressAsync = promisify(zstdDecompress)
 const CHECKSUM_OPTIONS: ZstdOptions = {
   params: { [constants.ZSTD_c_checksumFlag]: 1 },
 }

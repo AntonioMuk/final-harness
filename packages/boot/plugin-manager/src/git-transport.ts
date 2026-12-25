@@ -1,5 +1,5 @@
 /** The Git transport an installation of a self-hosted repository uses, chosen by probing access before pnpm starts. */
-import { execa } from 'execa'
+import { execa } from './exec.ts'
 import hostedGitInfo from 'hosted-git-info'
 import { scrubbedParentEnv } from '@deepseek-ai/dsh-subprocess'
 import type { ParsedInstallSpec } from './install-spec.ts'

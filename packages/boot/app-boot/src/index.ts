@@ -6,9 +6,11 @@
  * @module @deepseek-ai/dsh-app-boot
  */
 
+import '@deepseek-ai/dsh-runtime-compat'
+import { parseEnv } from '@deepseek-ai/dsh-runtime-compat'
 import { pathToFileURL } from 'node:url'
 import { readFileSync } from 'node:fs'
-import { inspect, parseEnv } from 'node:util'
+import { inspect } from 'node:util'
 import { captureStartupComposition, type StartupCompositionDiagnostic } from './startup-diagnostics.ts'
 export type { StartupCompositionDiagnostic, StartupPluginState, StartupServiceState } from './startup-diagnostics.ts'
 import { basename, dirname, isAbsolute, resolve } from 'node:path'

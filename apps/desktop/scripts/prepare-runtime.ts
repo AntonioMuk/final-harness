@@ -1,9 +1,9 @@
 /** Prepare Desktop resources and publish their versions after every preparation stage succeeds. */
 
 import { execFileSync } from 'node:child_process'
-import { chmodSync, cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { downloadArtifact } from '@electron/get'
 import extractZip from 'extract-zip'
@@ -22,14 +22,25 @@ type DesktopTarget = ReturnType<typeof desktopTargetPlatform>
 /** Extract the target Electron distribution and return its embedded Node version. */
 async function prepareElectron({ platform, arch }: DesktopTarget): Promise<string> {
   const require = createRequire(import.meta.url)
-  const { version } = require('electron/package.json') as { version: string }
-  const archive = await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'download:electron',
-    () => downloadArtifact({ version, platform, arch, artifactName: 'electron', cacheRoot: BUILD_PATHS.downloads }))
-  rmSync(BUILD_PATHS.electron, { recursive: true, force: true })
-  await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'extract:electron', () => extractZip(archive, { dir: BUILD_PATHS.electron }))
+  const win7 = process.env.DSH_DESKTOP_WIN7 === '1'
+  const { version: workspaceVersion } = require('electron/package.json') as { version: string }
+  const version = win7 ? '22.3.27' : workspaceVersion
+  const cached = win7 ? join(import.meta.dirname, '..', '.desktop-build', 'win7-electron22', 'dist') : undefined
+  if (cached !== undefined && existsSync(join(cached, platform === 'win32' ? 'electron.exe' : 'electron'))) {
+    rmSync(BUILD_PATHS.electron, { recursive: true, force: true })
+    await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'extract:electron', async () => {
+      cpSync(cached, BUILD_PATHS.electron, { recursive: true })
+    })
+  } else {
+    const archive = await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'download:electron',
+      () => downloadArtifact({ version, platform, arch, artifactName: 'electron', cacheRoot: BUILD_PATHS.downloads }))
+    rmSync(BUILD_PATHS.electron, { recursive: true, force: true })
+    await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'extract:electron', () => extractZip(archive, { dir: BUILD_PATHS.electron }))
+  }
   const executable = preparedElectronExecutable(BUILD_PATHS.electron, platform)
   // A Windows host may not run the target CPU. The workspace Electron is the same release and embeds the same Node.
-  const probe = platform === 'win32' ? require('electron') as string : executable
+  // A Win7 build extracts its own Electron 22 runtime, which this build host can probe directly.
+  const probe = platform === 'win32' && !win7 ? require('electron') as string : executable
   return execFileSync(probe, ['-p', 'process.versions.node'], {
     encoding: 'utf8', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
   }).trim()
@@ -53,22 +64,41 @@ function prepareCli({ platform, arch }: DesktopTarget): void {
 async function main(): Promise<void> {
   const { values } = parseArgs({ options: { 'defer-primary-runtime-smoke': { type: 'boolean', default: false } } })
   const target = desktopTargetPlatform(resolveDesktopBuildTarget())
+  const win7 = process.env.DSH_DESKTOP_WIN7 === '1'
   rmSync(RUNTIME_ROOT, { recursive: true, force: true })
   mkdirSync(RUNTIME_ROOT, { recursive: true })
   const preparePrimary = () => packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'prepare:primary-runtime',
     () => preparePrimaryRuntime({ deferSmoke: values['defer-primary-runtime-smoke'] }))
   let nodeVersion: string
-  if (target.platform === 'win32') {
+  let pnpm: string
+  if (win7) {
+    nodeVersion = await prepareElectron(target)
+    const primaryRoot = join(RUNTIME_ROOT, 'primary-runtime')
+    mkdirSync(primaryRoot, { recursive: true })
+    const desktopVersion = (JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8')) as { version: string }).version
+    // Win7 skips the Python/Node payload download, but prepare-dsh drives its production install through this pnpm copy.
+    const pnpmManifest = createRequire(import.meta.url).resolve('pnpm')
+    pnpm = (JSON.parse(readFileSync(pnpmManifest, 'utf8')) as { version: string }).version
+    cpSync(dirname(pnpmManifest), join(primaryRoot, 'dependencies', 'pnpm'), { recursive: true, dereference: true })
+    writeFileSync(join(primaryRoot, 'runtime.json'), `${JSON.stringify({
+      desktopVersion, platform: target.platform, arch: target.arch,
+      python: '3.8.10', node: '16.20.2', pnpm, pythonPackages: {},
+    }, undefined, 2)}\n`)
+  } else if (target.platform === 'win32') {
     const [electron, primary] = await Promise.allSettled([prepareElectron(target), preparePrimary()])
     if (electron.status === 'rejected') throw electron.reason
     if (primary.status === 'rejected') throw primary.reason
     nodeVersion = electron.value
+    const runtime = await readPrimaryRuntime(join(RUNTIME_ROOT, 'primary-runtime'))
+    if (runtime.pnpm === undefined) throw new Error('desktop runtime: primary-runtime manifest has no pnpm version')
+    pnpm = runtime.pnpm
   } else {
     nodeVersion = await prepareElectron(target)
     await preparePrimary()
+    const runtime = await readPrimaryRuntime(join(RUNTIME_ROOT, 'primary-runtime'))
+    if (runtime.pnpm === undefined) throw new Error('desktop runtime: primary-runtime manifest has no pnpm version')
+    pnpm = runtime.pnpm
   }
-  const { pnpm } = await readPrimaryRuntime(join(RUNTIME_ROOT, 'primary-runtime'))
-  if (pnpm === undefined) throw new Error('desktop runtime: primary-runtime manifest has no pnpm version')
   await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'prepare:cli', async () => { prepareCli(target) })
   writeFileSync(join(RUNTIME_ROOT, 'versions.json'), `${JSON.stringify({
     schemaVersion: 1,

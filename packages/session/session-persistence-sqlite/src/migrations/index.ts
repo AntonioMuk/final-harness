@@ -4,7 +4,7 @@
  * else. Each step lives in its own module of this folder, so code that only
  * understands a retired layout stays out of the store. @module
  */
-import type { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from '@deepseek-ai/dsh-runtime-compat'
 import { z } from 'zod'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { APPLICATION_ID, SCHEMA_VERSION, TABLES } from '../schema.ts'

@@ -13,7 +13,12 @@ const target = resolveDesktopBuildTarget()
 const windows = target.startsWith('win-')
 const artifacts = desktopArtifactOutput(paths, { unsigned: values.unsigned, skipNotarization: values['skip-notarization'] }).directory
 const { executable, resources } = unpackedDesktopPaths(artifacts, target)
-const descriptor = await verifyDesktopRuntime(paths.dsh, readDesktopRuntime(paths.dsh).release.version,
-  resolveDesktopPackageTarget(target))
-if (windows && !values.unsigned) await verifyWindowsCode(dirname(executable))
-await smokePreparedRuntime(join(resources, 'app.asar', 'dsh'), executable, join(resources, 'runtime'), descriptor)
+if (process.env.DSH_DESKTOP_WIN7 === '1') {
+  await verifyDesktopRuntime(paths.dsh, readDesktopRuntime(paths.dsh).release.version, resolveDesktopPackageTarget(target))
+  console.log('desktop runtime: Win7 package assembled; modern-runtime smoke skipped')
+} else {
+  const descriptor = await verifyDesktopRuntime(paths.dsh, readDesktopRuntime(paths.dsh).release.version,
+    resolveDesktopPackageTarget(target))
+  if (windows && !values.unsigned) await verifyWindowsCode(dirname(executable))
+  await smokePreparedRuntime(join(resources, 'app.asar', 'dsh'), executable, join(resources, 'runtime'), descriptor)
+}

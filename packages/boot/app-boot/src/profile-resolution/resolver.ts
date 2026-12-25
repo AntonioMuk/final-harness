@@ -8,6 +8,7 @@ import { getEnvironmentData, setEnvironmentData } from 'node:worker_threads'
 import type { ModuleLoaderV1, ModuleLoaderV2, ResolveResult } from '@deepseek-ai/cordis-plugin-loader'
 import { imports as resolvePackageImports, type Package as ResolvePackageManifest } from 'resolve.exports'
 import type { RuntimeResolutionEntry, RuntimeResolution } from '../profile.ts'
+import { materializeRuntimeResolution } from './materialized.ts'
 
 const WORKER_RESOLUTION_KEY = '@deepseek-ai/dsh-app-boot/profile-resolution'
 const EMPTY_ATTRIBUTES: ImportAttributes = Object.freeze({})
@@ -759,45 +760,53 @@ class ResolutionRouter {
   }
 }
 
-function internalModules(): InternalModules {
-  const require = createRequire(import.meta.url)
-  const addon = require('node-addon-require-builtin') as { requireBuiltin(moduleId: string): unknown }
-  const esmModule = addon.requireBuiltin('internal/modules/esm/loader') as {
-    getOrInitializeCascadedLoader(): ModuleLoaderV1 | ModuleLoaderV2
-  }
-  const cjsModule = addon.requireBuiltin('internal/modules/cjs/loader') as { Module: CommonJsModule }
-  const cjsHelpers = addon.requireBuiltin('internal/modules/helpers') as {
-    getCjsConditions(): ReadonlySet<string>
-  }
-  const esmUtils = addon.requireBuiltin('internal/modules/esm/utils') as {
-    getDefaultConditions(): readonly string[]
-  }
-  const esmResolve = addon.requireBuiltin('internal/modules/esm/resolve') as {
-    defaultResolve(
-      specifier: string,
-      context: { parentURL?: string; conditions?: readonly string[] },
-    ): ResolveResult
-  }
-  const esm = esmModule.getOrInitializeCascadedLoader()
-  const modern = 'getOrCreateModuleJob' in esm
-  /* v8 ignore start -- the supported Node 24/26 matrix validates each available Internal interface */
-  if (typeof esm.resolveSync !== 'function'
-    || typeof Reflect.get(esm, modern ? 'getOrCreateModuleJob' : 'getModuleJobForImport') !== 'function'
-    || (!modern && typeof Reflect.get(esm, 'resolve') !== 'function')
-    || typeof cjsModule.Module._resolveFilename !== 'function'
-    || typeof cjsHelpers.getCjsConditions !== 'function'
-    || typeof esmUtils.getDefaultConditions !== 'function'
-    || typeof esmResolve.defaultResolve !== 'function') {
-    throw new Error('profile resolution: unsupported Node module loader')
-  }
-  /* v8 ignore stop */
-  return {
-    esm,
-    esmDefaultResolve: (specifier, context) => esmResolve.defaultResolve(specifier, context),
-    esmConditions: esmUtils.getDefaultConditions(),
-    cjs: cjsModule.Module,
-    cjsConditions: cjsHelpers.getCjsConditions(),
-    modern,
+function internalModules(): InternalModules | undefined {
+  const major = Number(process.versions.node.split('.')[0])
+  // Node before 22 exposes none of the loader interfaces this router adapts.
+  if (Number.isFinite(major) && major < 22) return undefined
+  try {
+    const require = createRequire(import.meta.url)
+    const addon = require('node-addon-require-builtin') as { requireBuiltin(moduleId: string): unknown }
+    const esmModule = addon.requireBuiltin('internal/modules/esm/loader') as {
+      getOrInitializeCascadedLoader(): ModuleLoaderV1 | ModuleLoaderV2
+    }
+    const cjsModule = addon.requireBuiltin('internal/modules/cjs/loader') as { Module: CommonJsModule }
+    const cjsHelpers = addon.requireBuiltin('internal/modules/helpers') as {
+      getCjsConditions(): ReadonlySet<string>
+    }
+    const esmUtils = addon.requireBuiltin('internal/modules/esm/utils') as {
+      getDefaultConditions(): readonly string[]
+    }
+    const esmResolve = addon.requireBuiltin('internal/modules/esm/resolve') as {
+      defaultResolve(
+        specifier: string,
+        context: { parentURL?: string; conditions?: readonly string[] },
+      ): ResolveResult
+    }
+    const esm = esmModule.getOrInitializeCascadedLoader()
+    const modern = 'getOrCreateModuleJob' in esm
+    /* v8 ignore start -- the supported Node 24/26 matrix validates each available Internal interface */
+    if (typeof esm.resolveSync !== 'function'
+      || typeof Reflect.get(esm, modern ? 'getOrCreateModuleJob' : 'getModuleJobForImport') !== 'function'
+      || (!modern && typeof Reflect.get(esm, 'resolve') !== 'function')
+      || typeof cjsModule.Module._resolveFilename !== 'function'
+      || typeof cjsHelpers.getCjsConditions !== 'function'
+      || typeof esmUtils.getDefaultConditions !== 'function'
+      || typeof esmResolve.defaultResolve !== 'function') {
+      return undefined
+    }
+    /* v8 ignore stop */
+    return {
+      esm,
+      esmDefaultResolve: (specifier, context) => esmResolve.defaultResolve(specifier, context),
+      esmConditions: esmUtils.getDefaultConditions(),
+      cjs: cjsModule.Module,
+      cjsConditions: cjsHelpers.getCjsConditions(),
+      modern,
+    }
+  } catch (_error) {
+    // A host embedding Node without the internal loader addon uses the filesystem resolution layer instead.
+    return undefined
   }
 }
 
@@ -858,7 +867,30 @@ function throwWithoutCjsAnchor(error: unknown, anchor: string): never {
 export function installRuntimeInterception(
   resolution: RuntimeResolution,
 ): RuntimeInterception {
-  const { esm, esmDefaultResolve, esmConditions, cjs, cjsConditions, modern } = internalModules()
+  const internals = internalModules()
+  if (internals === undefined) {
+    materializeRuntimeResolution(resolution)
+    return {
+      packageDir(specifier, parentURL) {
+        const name = barePackageName(specifier)
+        if (name === undefined) return undefined
+        let parent: string
+        try {
+          parent = fileURLToPath(parentURL)
+        } catch {
+          return undefined
+        }
+        return nativePackageDir(parent, name)
+      },
+      replace(next) {
+        materializeRuntimeResolution(next)
+      },
+      dispose() {
+        // Materialized links stay in place so already loaded modules and concurrent Workers keep resolving.
+      },
+    }
+  }
+  const { esm, esmDefaultResolve, esmConditions, cjs, cjsConditions, modern } = internals
   const router = new ResolutionRouter(resolution, directory => cjs._nodeModulePaths(directory))
   let delegatedEsm: { parent: string | undefined; request: string } | undefined
 

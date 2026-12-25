@@ -4,7 +4,8 @@
  * only capability and adapter queries. Main imports each texture once per ingress and transfers that import for every
  * frame of it.
  */
-import { app, sharedTexture, type BrowserWindow } from 'electron'
+import * as electron from 'electron'
+import type { BrowserWindow, SharedTexture } from 'electron'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type {
   SharedTextureIngress, SharedTextureIngressBindings, SharedTextureIngressEvent, SharedTextureIngressReply,
@@ -51,6 +52,10 @@ interface AdapterProbe {
 
 /** Matches the Host hop's limit of unsettled frames. */
 const MAX_PRESENTATIONS = 128
+
+function sharedTextureApi(): SharedTexture | undefined {
+  return (electron as typeof electron & { sharedTexture?: SharedTexture }).sharedTexture
+}
 
 /** One frame in flight to the renderer and the import it transfers. */
 interface Presentation {
@@ -150,8 +155,9 @@ export class DesktopSharedTexturePresenter {
    */
   private support(): { reason: string } | { bindings: SharedTextureIngressBindings } {
     if (process.platform !== 'win32' && process.platform !== 'darwin') return { reason: 'unsupported-platform' }
-    if (!app.getGPUFeatureStatus().gpu_compositing.startsWith('enabled')) return { reason: 'gpu-compositing-disabled' }
-    if (typeof sharedTexture.subtle.importSharedTexture !== 'function') return { reason: 'electron-shared-texture-unavailable' }
+    if (!electron.app.getGPUFeatureStatus().gpu_compositing.startsWith('enabled')) return { reason: 'gpu-compositing-disabled' }
+    const shared = sharedTextureApi()
+    if (shared === undefined || typeof shared.subtle?.importSharedTexture !== 'function') return { reason: 'electron-shared-texture-unavailable' }
     const bindings = this.loaded()
     if ('error' in bindings) return { reason: `ingress-unavailable: ${bindings.error.message}` }
     return { bindings: bindings.native }
@@ -174,7 +180,9 @@ export class DesktopSharedTexturePresenter {
       } catch (error) {
         return { supported: false, reason: `ingress-unavailable: ${errorOf(error).message}`, pid }
       }
-      const imports = new SharedTextureImportCache(support.bindings, info => sharedTexture.subtle.importSharedTexture(info))
+      const shared = sharedTextureApi()
+      if (shared === undefined) return { supported: false, reason: 'electron-shared-texture-unavailable', pid }
+      const imports = new SharedTextureImportCache(support.bindings, info => shared.subtle.importSharedTexture(info))
       record = { pid: host.pid, bindings: support.bindings, ingress, imports, failed: undefined, closing: undefined }
       this.ingress = record
     }

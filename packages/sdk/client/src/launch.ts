@@ -3,6 +3,7 @@
  * @module @deepseek-ai/dsh-sdk-client/launch
  */
 
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -71,7 +72,7 @@ export function resolveDshBinFromManifests(dshManifestUrl: string, clientManifes
  */
 export function installedDshBin(): string {
   return resolveDshBinFromManifests(
-    import.meta.resolve('@deepseek-ai/dsh/package.json'),
+    resolveModuleUrl('@deepseek-ai/dsh/package.json', import.meta.url),
     new URL('../package.json', import.meta.url).href,
   )
 }
@@ -100,7 +101,7 @@ export function resolveDshNodeLaunchFromManifests(
       `@deepseek-ai/dsh is missing its built executable ${bin} and complete source launch files ${sourceBin}, ${sourcePatch}, ${sourceTsconfig}`,
     )
   }
-  const loader = sourceLoaderUrl ?? import.meta.resolve('tsx/esm')
+  const loader = sourceLoaderUrl ?? resolveModuleUrl('tsx/esm', import.meta.url)
   return {
     nodeArgs: ['--import', loader, sourceBin],
     patches: [sourcePatch],
@@ -114,7 +115,7 @@ export function resolveDshNodeLaunchFromManifests(
  */
 function installedDshNodeLaunch(): DshNodeLaunch {
   return resolveDshNodeLaunchFromManifests(
-    import.meta.resolve('@deepseek-ai/dsh/package.json'),
+    resolveModuleUrl('@deepseek-ai/dsh/package.json', import.meta.url),
     new URL('../package.json', import.meta.url).href,
   )
 }

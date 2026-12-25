@@ -1,5 +1,5 @@
 /** Product-document half of `dshDesktop.textures`: imports Main's texture transfers and reports their lifetime to Main. */
-import { sharedTexture } from 'electron'
+import * as electron from 'electron'
 import { DESKTOP_IPC } from '../ipc.ts'
 import type { SharedTextureClientExport, SharedTextureLease } from '@deepseek-ai/dsh-shared-texture/types'
 import type { SharedTextureRendererImport, SharedTextureTransferMessage } from './transfer.ts'
@@ -83,9 +83,14 @@ export function createSharedTextureClientExport(ipc: SharedTextureRendererIpc): 
       report(id, { error: 'Shared textures have no consumer' })
       return
     }
+    const shared = (electron as typeof electron & { sharedTexture?: Electron.SharedTexture }).sharedTexture
+    if (shared === undefined) {
+      report(id, { error: 'Shared textures are unavailable in this Electron version' })
+      return
+    }
     let imported: Electron.SharedTextureImportedSubtle | undefined
     try {
-      imported = sharedTexture.subtle.finishTransferSharedTexture(message.transfer)
+      imported = shared.subtle.finishTransferSharedTexture(message.transfer)
       report(id, imported.getFrameCreationSyncToken())
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)

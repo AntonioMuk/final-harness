@@ -1,5 +1,6 @@
 /** Host Cordis plugin for the cross-realm Inspector Worker and full fetch capture. */
 
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import type { Context, Volatile } from '@deepseek-ai/cordis'
 import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
 import { fileURLToPath } from 'node:url'
@@ -200,7 +201,7 @@ export async function apply(ctx: Context, config: HostPluginConfig): Promise<voi
         table.push({ kind: 'global', name: '__DSH_INSPECTOR__', value: handle.endpoint.client })
       }))
       const assets = serveStatic(fileURLToPath(new URL('./lib/devtools/',
-        import.meta.resolve('@deepseek-ai/dsh-experimental-inspector/package.json'))), {
+        resolveModuleUrl('@deepseek-ai/dsh-experimental-inspector/package.json', import.meta.url))), {
         index: false, redirect: false, fallthrough: true,
         setHeaders: (res) => { res.setHeader('X-Content-Type-Options', 'nosniff') },
       })

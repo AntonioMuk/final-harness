@@ -51,6 +51,7 @@
     "@deepseek-ai/schemastery": "workspace:~",
     "js-yaml": "^4.3.2",
     "zod": "4.6.6",
-    "@deepseek-ai/dsh-anonymous-user-id": "workspace:*"
+    "@deepseek-ai/dsh-anonymous-user-id": "workspace:*",
+    "@deepseek-ai/dsh-runtime-compat": "workspace:*"
   }
 }

@@ -89,17 +89,6 @@
     "1be3b6cb310114a1501dd01c8af64f992bd100ef04a21c92bac493b17634a35a": 1,
     "3d69468873d2660ef5d19aa471e2d79c8780744a7e3e079bfd06e0bcf1665576": 1
   },
-  "apps/desktop/src/account-backend.ts": {
-    "2de7b0318c9863793e41fb91c982bc3fee36b0708c26b527bfd39359d043cc24": 1,
-    "fb6eaa8fb90f8627a0d4b1739a4a7db46b386b65e27c27b879ef94a3d8b06dea": 1
-  },
-  "apps/desktop/src/client/WelcomePage.tsx": {
-    "20f98bc43c8bccccef91404dbd497711b31ebf813a15e155d819cea822d666da": 1,
-    "372f2f7e2a2eac9a41b6eed360011c083ff54d6e973efa1c77bf6fd609b767e3": 1,
-    "89fe0ae74247bd2cfbc90c5f5499b4966cb061eac9d33081a9bf1769407c91f1": 1,
-    "eacfb658762004c3995f3f9fc518ea6a9cc641eb75f822654ecdba035f9edd72": 1,
-    "f5bfc0eadd16dcfa5c3074015f34d60a28e9ad5fdecd914735605c2057c5a1ab": 2
-  },
   "apps/desktop/src/command-management.ts": {
     "16be4a6299c2a252db9a9db5a31a23f9f2c6720ad2daf0f925cc71c206cc9bc6": 1,
     "8c75996fc469ce5efdb40371f168aa643ccba4ab13e80d7832c3fe65479b3c88": 1,

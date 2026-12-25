@@ -1,5 +1,5 @@
 /** Types of the schema upgrade steps. @module */
-import type { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from '@deepseek-ai/dsh-runtime-compat'
 import type { EventCompression } from '../row.ts'
 import type { SqlFiles } from '../sql.ts'
 

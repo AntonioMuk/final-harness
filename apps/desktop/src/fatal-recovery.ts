@@ -8,25 +8,13 @@ import type { CrashReportSource } from './crash-report.ts'
 import { formatDesktopMessage, type DesktopMessages } from './locale.ts'
 import { desktopErrorState } from './startup-error.ts'
 
-/** Told to the next process so its welcome entry can say why no credential is stored. */
-export type RecoveryRestartNotice = 'credentials-reset'
-
 /**
- * Argument of the process a credentials reset relaunches, so its welcome entry says once why no credential is stored.
- * Every relaunch computes its arguments with {@link relaunchArguments}, which keeps it out of every later process.
- */
-export const CREDENTIALS_RESET_ARGUMENT = '--credentials-reset'
-
-/**
- * Arguments for `app.relaunch`. Electron passes the current arguments on by default, which would carry the
- * reset notice into a restart that reset nothing.
+ * Arguments for `app.relaunch`, which Electron otherwise inherits from the current process.
  * @param argv - `process.argv` of the current process.
- * @param notice - What the restarted application should tell the person, when this restart follows a recovery that changed their data.
- * @returns The current arguments after the executable, without the reset notice unless `notice` asks for it.
+ * @returns The current arguments after the executable.
  */
-export function relaunchArguments(argv: readonly string[], notice?: RecoveryRestartNotice): string[] {
-  const inherited = argv.slice(1).filter(argument => argument !== CREDENTIALS_RESET_ARGUMENT)
-  return notice === undefined ? inherited : [...inherited, CREDENTIALS_RESET_ARGUMENT]
+export function relaunchArguments(argv: readonly string[]): string[] {
+  return argv.slice(1)
 }
 
 interface RecoveryOperations {
@@ -35,8 +23,7 @@ interface RecoveryOperations {
   stop(): Promise<void>
   disablePlugins(): Promise<void>
   exit(): void
-  /** @param notice - What the restarted application should tell the person, when the recovery changed their data. */
-  restart(notice?: RecoveryRestartNotice): void
+  restart(): void
   /** Reveal the credentials document in the system file manager; reject if it cannot be shown. */
   revealCredentialsDocument(path: string): Promise<void>
   /**
@@ -259,8 +246,8 @@ export class DesktopFatalRecovery {
         await this.operations.stop()
         if (action === 'disable-plugins') await this.operations.disablePlugins()
         // An absent document was removed by the person after the failure; nothing was reset on their behalf.
-        const backup = reset === undefined ? undefined : await this.operations.resetCredentials(reset.path)
-        this.operations.restart(backup === undefined ? undefined : 'credentials-reset')
+        if (reset !== undefined) await this.operations.resetCredentials(reset.path)
+        this.operations.restart()
         return
       } catch (failure) {
         console.error(failure)

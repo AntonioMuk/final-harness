@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { link, mkdir, open, readFile, readdir, rm } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
+import { zstdAvailable } from '@deepseek-ai/dsh-runtime-compat'
 import type { Config } from './index.ts'
 import pLimit, { type LimitFunction } from 'p-limit'
 import { z } from 'zod'
@@ -63,7 +64,7 @@ export class SqliteSessionPersistence extends SessionPersistence {
     this.sqlite = new SqliteStore({
       path: join(this.directory, 'sessions.sqlite'),
       legacyRoot: this.rootPath,
-      compression: config.compression ?? 'zstd',
+      compression: config.compression ?? (zstdAvailable ? 'zstd' : 'none'),
       sql,
       derivations: builtinDerivations(sql),
       publish: id => this.publish(id),

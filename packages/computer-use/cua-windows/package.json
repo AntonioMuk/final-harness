@@ -33,6 +33,7 @@
     "@deepseek-ai/dsh-user-questions": "workspace:*"
   },
   "dependencies": {
+    "@deepseek-ai/dsh-runtime-compat": "workspace:*",
     "zod": "4.6.6",
     "@deepseek-ai/dsh-cua": "workspace:*",
     "@deepseek-ai/dsh-llm": "workspace:*",

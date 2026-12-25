@@ -1,5 +1,6 @@
 /** Chromium browser tools from the pinned Playwright MCP server. @module */
 
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
@@ -26,7 +27,7 @@ export const Config: typeof BrowserMcpConfig = BrowserMcpConfig
  */
 export function apply(ctx: Context, config: Config): void {
   validateBrowserMcpConfig(config)
-  const cli = join(dirname(fileURLToPath(import.meta.resolve('@playwright/mcp/package.json'))), 'cli.js')
+  const cli = join(dirname(fileURLToPath(resolveModuleUrl('@playwright/mcp/package.json', import.meta.url))), 'cli.js')
   // Upstream environment options can otherwise replace the configured browser
   // mode or import an unrelated profile. Empty values mean absent to its parser.
   const env = Object.fromEntries(Object.keys(process.env)

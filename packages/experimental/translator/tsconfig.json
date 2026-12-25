@@ -37,6 +37,9 @@
     },
     {
       "path": "../../llm/auxiliary-model"
+    },
+    {
+      "path": "../../util/runtime-compat"
     }
   ]
 }

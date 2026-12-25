@@ -10,3 +10,7 @@ export const createRequire = (): never => {
 
 /** Type-only peer for the vendored loader. */
 export type LoadHookContext = never
+
+const nodeModule = { createRequire }
+
+export default nodeModule

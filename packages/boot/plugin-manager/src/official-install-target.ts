@@ -1,5 +1,6 @@
 /** Select Official bundle packages from the running installation without importing provider code. */
-import { existsSync, globSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { globSync } from '@deepseek-ai/dsh-runtime-compat'
 import { dirname, join, resolve } from 'node:path'
 import { bundlePatchPaths, type ProfileManifest } from '@deepseek-ai/dsh-app-boot'
 

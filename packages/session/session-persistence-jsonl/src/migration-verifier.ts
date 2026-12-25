@@ -1,5 +1,6 @@
 /** Isolated verification for a staged or competing current JSONL generation. */
 
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import type { WorkerOptions } from 'node:worker_threads'
@@ -82,8 +83,8 @@ function workerSpawn(request: VerificationRequest): { readonly entry: string | U
   }
   const workerEntry = new URL('./worker.ts', import.meta.url)
   const bootstrap = [
-    `import { register as registerEsm } from ${JSON.stringify(import.meta.resolve('tsx/esm/api'))}`,
-    `import { register as registerCjs } from ${JSON.stringify(import.meta.resolve('tsx/cjs/api'))}`,
+    `import { register as registerEsm } from ${JSON.stringify(resolveModuleUrl('tsx/esm/api', import.meta.url))}`,
+    `import { register as registerCjs } from ${JSON.stringify(resolveModuleUrl('tsx/cjs/api', import.meta.url))}`,
     'registerCjs()',
     'registerEsm()',
     `await import(${JSON.stringify(workerEntry.href)})`,

@@ -3,12 +3,8 @@ import { ipcRenderer } from 'electron'
 import { DESKTOP_IPC } from './ipc.ts'
 import { resolveDesktopLocale } from './locale.ts'
 
-/**
- * Mount controls over the welcome background or the shared workspace caption.
- * @param welcomeLocale - Fixed welcome locale, omitted for the live workspace.
- */
-export function installLinuxCaption(welcomeLocale?: string): void {
-  const workspace = welcomeLocale === undefined
+/** Mount the shared workspace window controls over the document. */
+export function installLinuxCaption(): void {
   const mount = (): void => {
     const root = document.documentElement
     const host = document.createElement('div')
@@ -41,12 +37,12 @@ export function installLinuxCaption(welcomeLocale?: string): void {
       return control
     }
     const minimize = button('−', () => { ipcRenderer.send(DESKTOP_IPC.linuxCaption, 'minimize') })
-    const maximize = workspace ? button('□', () => { ipcRenderer.send(DESKTOP_IPC.linuxCaption, 'maximize') }) : undefined
+    const maximize = button('□', () => { ipcRenderer.send(DESKTOP_IPC.linuxCaption, 'maximize') })
     const close = button('×', () => { ipcRenderer.send(DESKTOP_IPC.linuxCaption, 'dismiss') })
     const label = (): void => {
-      const { messages } = resolveDesktopLocale(welcomeLocale ?? root.lang)
+      const { messages } = resolveDesktopLocale(root.lang)
       minimize.title = messages.minimizeWindow
-      if (maximize) maximize.title = messages.toggleMaximize
+      maximize.title = messages.toggleMaximize
       close.title = messages.closeWindow
       for (const control of shadow.querySelectorAll('button')) control.setAttribute('aria-label', control.title)
     }
@@ -55,13 +51,11 @@ export function installLinuxCaption(welcomeLocale?: string): void {
     const onMaximized = (_event: Electron.IpcRendererEvent, maximized: boolean): void => {
       host.toggleAttribute('data-maximized', maximized)
     }
-    if (workspace) {
-      observer.observe(root, { attributes: true, attributeFilter: ['lang'] })
-      ipcRenderer.on(DESKTOP_IPC.linuxMaximized, onMaximized)
-    }
+    observer.observe(root, { attributes: true, attributeFilter: ['lang'] })
+    ipcRenderer.on(DESKTOP_IPC.linuxMaximized, onMaximized)
     document.body.append(host)
     window.addEventListener('pagehide', () => {
-      if (workspace) ipcRenderer.off(DESKTOP_IPC.linuxMaximized, onMaximized)
+      ipcRenderer.off(DESKTOP_IPC.linuxMaximized, onMaximized)
       observer.disconnect()
       host.remove()
     }, { once: true })

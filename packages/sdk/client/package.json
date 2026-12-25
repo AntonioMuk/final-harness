@@ -30,7 +30,8 @@
   "license": "MIT",
   "dependencies": {
     "@deepseek-ai/dsh-brand": "workspace:*",
-    "@deepseek-ai/dsh": "workspace:*"
+    "@deepseek-ai/dsh": "workspace:*",
+    "@deepseek-ai/dsh-runtime-compat": "workspace:*"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-error": "workspace:*",

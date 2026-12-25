@@ -57,6 +57,9 @@
     },
     {
       "path": "../../packages/util/brand"
+    },
+    {
+      "path": "../../packages/util/runtime-compat"
     }
   ]
 }

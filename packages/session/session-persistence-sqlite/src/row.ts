@@ -4,7 +4,7 @@
  * compression, one Zstandard frame of that text. Each row names its own codec,
  * so rows written under different settings decode alike. @module
  */
-import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib'
+import { zlibConstants as constants, zstdCompressSync, zstdDecompressSync } from '@deepseek-ai/dsh-runtime-compat'
 import { z } from 'zod'
 import type { StoredEnvelope } from './codec.ts'
 

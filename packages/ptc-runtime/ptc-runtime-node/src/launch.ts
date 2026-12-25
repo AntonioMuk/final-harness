@@ -1,4 +1,5 @@
 /** Select source or built bootstrap assets in the mounted execution world. */
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { FileSystem } from '@deepseek-ai/dsh-fs'
@@ -64,7 +65,7 @@ function scriptBootstrapArgs(
     return [mapped(fileURLToPath(new URL('./process.js', import.meta.url))), String(maxMessageBytes)]
   }
   const entry = mapped(fileURLToPath(new URL('./process.ts', import.meta.url)))
-  const subprocess = dirname(fileURLToPath(import.meta.resolve('@deepseek-ai/dsh-subprocess/package.json')))
+  const subprocess = dirname(fileURLToPath(resolveModuleUrl('@deepseek-ai/dsh-subprocess/package.json', import.meta.url)))
   const helper = mapped(resolve(subprocess, 'src/control.ts'))
   const source = `const {openInheritedControlChannel}=await import(${JSON.stringify(pathToFileURL(helper).href)});const {runNodeMain}=await import(${JSON.stringify(pathToFileURL(entry).href)});await runNodeMain(openInheritedControlChannel(),${maxMessageBytes},process);`
   return ['--input-type=module', '--eval', source]

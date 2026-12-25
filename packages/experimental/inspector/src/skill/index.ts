@@ -1,4 +1,5 @@
 /** Registers the packaged `inspector-trace` skill while the profile provides a skill registry. */
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -16,7 +17,7 @@ export const TRACE_SKILL_NAME = 'inspector-trace'
  */
 export function registerTraceSkill(ctx: Context): void {
   const directory = fileURLToPath(new URL('./skills/inspector-trace/',
-    import.meta.resolve('@deepseek-ai/dsh-experimental-inspector/package.json')))
+    resolveModuleUrl('@deepseek-ai/dsh-experimental-inspector/package.json', import.meta.url)))
   const path = join(directory, 'SKILL.md')
   const { description, content } = parseTraceSkill(readFileSync(path, 'utf8'), path)
   ctx.skills.register({

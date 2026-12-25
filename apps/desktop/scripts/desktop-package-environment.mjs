@@ -133,6 +133,10 @@ export function validateDesktopPackageEnvironment(environment, target, options =
     }
     return
   }
+  if (target.platform === 'win32' && options.unsigned && environment.DSH_DESKTOP_WIN7 === '1') {
+    resolveWindowsPackageSettings(environment)
+    return
+  }
   if (target.platform !== 'darwin' || !options.unsigned) resolveDesktopPolicyEnvironment(environment)
   if (target.platform === 'darwin') resolveMacOSPackageSettings(environment)
   else resolveWindowsPackageSettings(environment)

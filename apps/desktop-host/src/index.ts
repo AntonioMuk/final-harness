@@ -2,6 +2,7 @@
 
 import { delimiter, isAbsolute, join } from 'node:path'
 import { parseArgs } from 'node:util'
+import { isMainModule } from '@deepseek-ai/dsh-runtime-compat'
 import { randomUUID } from 'node:crypto'
 import type { PluginOperationRunId } from '@deepseek-ai/dsh-plugin-manager/diagnostic'
 import { formatFatalDiagnostic, formatFatalMessage } from './fatal-diagnostic.ts'
@@ -180,7 +181,7 @@ async function main(): Promise<void> {
   process.send?.({ type: 'ready', url, injections }, (error) => { if (error !== null) console.error(error) })
 }
 
-if (import.meta.main) {
+if (isMainModule(import.meta.url)) {
   main().catch((error: unknown) => {
     const message = formatFatalMessage(error)
     // The shell receives the complete inspected error here, not through stderr:

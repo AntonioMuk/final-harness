@@ -1,5 +1,6 @@
 /** Parent-side invocation and bootstrap state for the private native runner. */
 
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import type { StdioOptions } from 'node:child_process'
 import { accessSync, constants as fsConstants, lstatSync, statSync } from 'node:fs'
 import { extname, isAbsolute } from 'node:path'
@@ -31,12 +32,12 @@ export function spawnRunnerInvocation(): RunnerInvocation {
   /* v8 ignore next -- built-artifact smoke imports the emitted JavaScript runner entry;
    * source-unit coverage cannot change import.meta.url. */
   if (extname(fileURLToPath(import.meta.url)) !== '.ts') {
-    return [process.execPath, fileURLToPath(import.meta.resolve('@deepseek-ai/dsh-subprocess-local/runner'))]
+    return [process.execPath, fileURLToPath(resolveModuleUrl('@deepseek-ai/dsh-subprocess-local/runner', import.meta.url))]
   }
   return [
     process.execPath,
     '--import',
-    import.meta.resolve('tsx/esm'),
+    resolveModuleUrl('tsx/esm', import.meta.url),
     fileURLToPath(new URL('./bin.ts', import.meta.url)),
   ]
 }

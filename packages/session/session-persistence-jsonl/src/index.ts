@@ -7,6 +7,7 @@
  */
 
 import { Context, type Fiber } from '@deepseek-ai/cordis'
+import { zstdAvailable } from '@deepseek-ai/dsh-runtime-compat'
 import z from '@deepseek-ai/schemastery'
 import {
   createSessionFormatCatalogWithChildren,
@@ -84,7 +85,7 @@ export type { JsonlCompression } from './format.ts'
  */
 const COLD_LOG_MEMO_MAX_ENTRIES = 2
 
-const DEFAULT_COMPRESSION: JsonlCompression = 'zstd'
+const DEFAULT_COMPRESSION: JsonlCompression = zstdAvailable ? 'zstd' : 'none'
 /**
  * Internal scheduling constant, not deployment configuration: balance
  * frame-boundary event-loop yields against `setImmediate` overhead. One frame

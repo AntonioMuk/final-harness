@@ -1,5 +1,6 @@
 /** Managed tmeet location: the platform executable that `@tencentcloud/tmeet` ships under its own name. */
 
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import { accessSync, constants } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -38,7 +39,7 @@ function platformExecutable(): string {
   if (executable === undefined) {
     throw new Error(`tencent-meeting: @tencentcloud/tmeet has no executable for ${process.platform}-${process.arch}; set binDir`)
   }
-  return join(dirname(fileURLToPath(import.meta.resolve('@tencentcloud/tmeet/package.json'))), 'dist', executable)
+  return join(dirname(fileURLToPath(resolveModuleUrl('@tencentcloud/tmeet/package.json', import.meta.url))), 'dist', executable)
 }
 
 /**

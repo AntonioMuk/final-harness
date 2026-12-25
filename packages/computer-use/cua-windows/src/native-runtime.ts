@@ -1,7 +1,7 @@
 /** Host-owned connector and independently disposable Agent connections to a shared Windows helper. */
 import { createHash, randomUUID } from 'node:crypto'
 import { closeSync, createReadStream, fstatSync, openSync, readSync } from 'node:fs'
-import { addAbortListener } from 'node:events'
+import { addAbortListener } from '@deepseek-ai/dsh-runtime-compat'
 import { realpath } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { PassThrough, Writable, type Readable, type Duplex } from 'node:stream'

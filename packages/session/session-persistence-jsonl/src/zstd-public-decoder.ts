@@ -3,7 +3,7 @@
  * @module dsh-session-persistence-jsonl/zstd-public-decoder
  */
 
-import { zstdDecompressSync } from 'node:zlib'
+import { zstdDecompressSync } from '@deepseek-ai/dsh-runtime-compat'
 import type { ZstdFrameDecoder, ZstdFrameRange } from './zstd.ts'
 
 /** Multi-frame adapter built exclusively from Node's supported one-shot API. */

@@ -6,6 +6,7 @@
  * the connection.
  */
 
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { closeSync, existsSync, openSync, readSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -91,7 +92,7 @@ function spawnWorker(): Worker {
   }
   const loader = tsconfig === undefined
     ? ''
-    : `import { register } from ${JSON.stringify(import.meta.resolve('tsx/esm/api'))};\nregister({ tsconfig: ${JSON.stringify(tsconfig)} });\n`
+    : `import { register } from ${JSON.stringify(resolveModuleUrl('tsx/esm/api', import.meta.url))};\nregister({ tsconfig: ${JSON.stringify(tsconfig)} });\n`
   return new Worker(`${loader}await import(${JSON.stringify(entry.href)});\n`, { eval: true, stdout: true, execArgv: [] })
 }
 /* v8 ignore stop */

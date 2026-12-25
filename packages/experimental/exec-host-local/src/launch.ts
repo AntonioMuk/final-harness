@@ -7,6 +7,7 @@
  * @module
  */
 
+import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
@@ -38,7 +39,7 @@ export function daemonSourceHook(entry: string): string | undefined {
   if (!entry.endsWith('.ts')) return undefined
   const tsconfig = pathsConfig(entry)
   if (tsconfig === undefined) return undefined
-  const registration = `import { register } from ${JSON.stringify(import.meta.resolve('tsx/esm/api'))}; `
+  const registration = `import { register } from ${JSON.stringify(resolveModuleUrl('tsx/esm/api', import.meta.url))}; `
     + `register({ tsconfig: ${JSON.stringify(tsconfig)} });`
   return `data:text/javascript,${encodeURIComponent(registration)}`
 }

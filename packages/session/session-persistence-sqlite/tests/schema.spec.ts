@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync as CompatDatabaseSync } from '@deepseek-ai/dsh-runtime-compat'
 import { zstdCompressSync } from 'node:zlib'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
@@ -733,7 +734,7 @@ describe('upgrade steps', () => {
     db.exec(`PRAGMA application_id = ${APPLICATION_ID}; PRAGMA user_version = ${version}`)
     return db
   }
-  const stored = (db: DatabaseSync) => db.prepare('PRAGMA user_version').get()?.user_version
+  const stored = (db: CompatDatabaseSync) => db.prepare('PRAGMA user_version').get()?.user_version
   const options: MigrationOptions = { path: '/stored/sessions.sqlite', compression: 'zstd', sql, onStep: () => {}, onSetAside: () => {} }
   /** A step that records the version it found and, as the last one, creates the current tables. */
   const step = (from: number, seen: number[]): Migration => ({ from, to: from + 1, apply(db) {
