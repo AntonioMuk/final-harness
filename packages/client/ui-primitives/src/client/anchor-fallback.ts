@@ -113,17 +113,34 @@ export function computeAnchorPosition(anchor: AnchorBox, size: PopupSize, option
   const width = Math.min(Math.max(size.width, minWidth ?? 0), bound)
   const height = Math.min(size.height, Math.max(0, viewportHeight - topLimit - margin))
   const placements = options.placements.length === 0 ? ['below-start' as const] : options.placements
-  const fits = (candidate: { left: number; top: number }): boolean => candidate.left >= margin && candidate.top >= topLimit
-    && candidate.left + width <= viewportWidth - margin && candidate.top + height <= viewportHeight - margin
+  const isVertical = (placement: AnchorPlacement): boolean =>
+    placement.startsWith('below') || placement.startsWith('above')
+  const clampLeft = (left: number): number => Math.max(margin, Math.min(left, viewportWidth - margin - width))
+  const fitsHorizontalBounds = (candidate: { left: number; top: number }): boolean => candidate.left >= margin
+    && candidate.top >= topLimit && candidate.left + width <= viewportWidth - margin
+    && candidate.top + height <= viewportHeight - margin
   let chosen: { left: number; top: number } | undefined
   for (const placement of placements) {
-    const candidate = place(placement, anchor, width, height, gap)
-    if (fits(candidate)) { chosen = candidate; break }
+    const placed = place(placement, anchor, width, height, gap)
+    if (isVertical(placement)) {
+      // Vertical placements clamp horizontally inside the viewport instead of
+      // flipping to the opposite alignment for a small margin spill: a start
+      // menu anchored near the left edge stays left aligned, matching CSS
+      // `left: max(margin, anchor(left))`.
+      const candidate = { left: clampLeft(placed.left), top: placed.top }
+      if (candidate.top >= topLimit && candidate.top + height <= viewportHeight - margin) {
+        chosen = candidate
+        break
+      }
+    } else if (fitsHorizontalBounds(placed)) {
+      chosen = placed
+      break
+    }
   }
   if (chosen === undefined) {
     const last = place(placements[placements.length - 1] ?? 'below-start', anchor, width, height, gap)
     chosen = {
-      left: Math.max(margin, Math.min(last.left, viewportWidth - margin - width)),
+      left: clampLeft(last.left),
       top: Math.max(topLimit, Math.min(last.top, viewportHeight - margin - height)),
     }
   }

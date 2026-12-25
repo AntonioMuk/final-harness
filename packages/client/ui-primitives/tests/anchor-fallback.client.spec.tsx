@@ -43,6 +43,19 @@ describe('CSS anchor positioning fallback', () => {
       .toMatchObject({ left: 788, top: 334 })
   })
 
+  it('keeps a start-aligned vertical menu left aligned when the anchor sits inside the left margin', () => {
+    setViewport()
+    const sidebarMore = { left: 8, top: 190, right: 252, bottom: 222, width: 244, height: 32 }
+    expect(computeAnchorPosition(sidebarMore, { width: 150, height: 70 }, {
+      placements: ['below-start', 'below-end', 'above-start', 'above-end'],
+    })).toMatchObject({ left: 12, top: 226 })
+    // Horizontal-side placements still flip sides instead of clamping over the anchor.
+    const rightEdge = { left: 900, top: 200, right: 960, bottom: 232, width: 60, height: 32 }
+    expect(computeAnchorPosition(rightEdge, { width: 150, height: 70 }, {
+      placements: ['right-start', 'left-start'],
+    })).toMatchObject({ left: 746, top: 200 })
+  })
+
   it('matches the anchor width when requested and caps height to the remaining viewport', () => {
     setViewport()
     const tall = { left: 100, top: 500, right: 400, bottom: 530, width: 300, height: 30 }
