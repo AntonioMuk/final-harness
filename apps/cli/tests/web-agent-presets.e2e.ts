@@ -143,10 +143,7 @@ async function bootWeb(
     { id: 'session-telemetry-otel', disabled: true },
     { id: 'desktop-product-telemetry', disabled: true },
     { id: 'product-analytics', disabled: true },
-    // A deployment-level skill on the host registry's GLOBAL layer — the same
-    // registration shape a repository plugin's skill root uses. The layered
-    // skills test below proves it reaches preset-composed agents.
-    { insert: [{ id: 'skill-badge', name: import.meta.resolve('@deepseek-ai/dsh-skill-badge') }] },
+    // The layered skills test below proves the global layer reaches preset-composed agents.
     { id: 'modules', disabled: true },
     // The physical Connection row owns the disabled HTTP server. bootWeb
     // supplies only its in-process registries so Host services still prove
@@ -836,25 +833,26 @@ describe('the shipped Web composition', () => {
       // The host (global) view carries the deployment-level providers alone:
       // local discovery moved behind the presets with `skill-filesystem`.
       expect((await ctx.skills.list({ cwd: proj })).map(skill => skill.name)).toEqual([
-        'dsh-badge', 'office', 'official-plugins', 'personalized-pages',
+        ...(process.platform === 'win32' ? ['diagnose-windows-sandbox-acl'] : []),
+        'office', 'official-plugins', 'personalized-pages',
       ])
 
       // The standard agent's view merges the global layer with its preset's
       // own local discovery over the session cwd.
       const scoped = (await ctx.skills.list({ cwd: proj, scope: handle.agent })).map(skill => skill.name)
-      expect(scoped).toContain('dsh-badge')
+      expect(scoped).toContain('office')
       expect(scoped).toContain('project-proof')
 
       // The preset's own loader tool resolves the global-layer skill.
       const loaded = await executeToolFixture(ctx, {
         callId: brandString<ToolCallId>('preset-skills-load'),
         name: 'skill',
-        arguments: { name: 'dsh-badge' },
+        arguments: { name: 'office' },
         signal: new AbortController().signal,
         agent: handle.agent,
       })
       expect(loaded.isError).toBe(false)
-      expect(JSON.stringify(loaded.content)).toContain('powered by dsh')
+      expect(JSON.stringify(loaded.content)).toContain('Office tasks')
     } finally {
       await handle.dispose()
     }
@@ -869,8 +867,8 @@ describe('the shipped Web composition', () => {
       // Layer visibility is the registry's; whether an agent can USE skills
       // stays the preset's choice — minimal mounts no `tool-skill`, so its
       // tool table has no loader even though the global layer is readable.
-      expect((await ctx.skills.list({ scope: handle.agent })).map(skill => skill.name)).toContain('dsh-badge')
-      expect(await toolNames(ctx, handle.agent)).toEqual(['bash', 'read_image'])
+      expect((await ctx.skills.list({ scope: handle.agent })).map(skill => skill.name)).toContain('office')
+      expect(await toolNames(ctx, handle.agent)).toEqual([process.platform === 'win32' ? 'pwsh' : 'bash', 'read_image'])
     } finally {
       await handle.dispose()
     }
@@ -1007,7 +1005,7 @@ describe.each(['web', 'desktop'] as const)('%s native subagent bundles', (surfac
 })
 
 describe('the standard preset documentation skill', () => {
-  it.for([false, true])('loads the packaged skill without adding tools (badge skill: %s)', async (withBadge: boolean) => {
+  it('loads the packaged skill without adding tools', async () => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-standard-doc-'))
     vi.stubEnv('DSH_HOME', join(root, 'home'))
     vi.stubEnv('DSH_AGENTS_HOME', join(root, 'agents-home'))
@@ -1017,7 +1015,6 @@ describe('the standard preset documentation skill', () => {
       const standard = composeEntries([webPatches('standard documentation')])
         .find(row => row.id === 'preset-standard')!.config as import('@deepseek-ai/dsh-agent-preset-registry').PresetDefinition
       docCtx = await bootWeb(root, [
-        { id: 'skill-badge', disabled: !withBadge },
         { insert: [{
           id: 'preset-standard-without-doc', name: '@deepseek-ai/dsh-agent-preset',
           config: {
@@ -1090,7 +1087,7 @@ describe('the standard preset documentation skill', () => {
         utf8Bytes: afterCatalog.utf8Bytes - beforeCatalog.utf8Bytes,
         codePoints: afterCatalog.codePoints - beforeCatalog.codePoints,
         heuristicTokens: afterCatalog.heuristicTokens - beforeCatalog.heuristicTokens,
-      }).toEqual({ utf8Bytes: 715, codePoints: 715, heuristicTokens: 179 })
+      }).toEqual({ utf8Bytes: 711, codePoints: 711, heuristicTokens: 178 })
       const requestTexts = requests.flatMap(request => request.messages.flatMap(message =>
         message.content.flatMap(block => block.type === 'text' ? [block.text] : [])))
       expect(requestTexts.some(text => text.includes(definition.content))).toBe(false)

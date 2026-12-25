@@ -30,8 +30,8 @@ const EXPORTS_EXPECTED = join(SNAPSHOT_DIR, 'exports.expected.md')
 const EXPORTS_EN_EXPECTED = join(SNAPSHOT_DIR, 'exports-en.expected.md')
 const SOURCE_EXPECTED = join(SNAPSHOT_DIR, 'source-information.expected.md')
 const FIXTURE_PLUGINS = fileURLToPath(new URL('./fixtures/plugins', import.meta.url))
-const { version: badgeVersion } = JSON.parse(await readFile(
-  new URL('../../../packages/experimental/badge-skill-bundle/package.json', import.meta.url), 'utf8',
+const { version: timelineVersion } = JSON.parse(await readFile(
+  new URL('../../../packages/experimental/timeline/package.json', import.meta.url), 'utf8',
 )) as { version: string }
 const MODE = webSnapshotMode()
 /** The profile manifest's bundles as the scaffold initializes them. */
@@ -1350,7 +1350,6 @@ describe('web e2e: plugin manager', () => {
       ['@deepseek-ai/dsh-experimental-terminal-bundle', 'false'],
       ['@deepseek-ai/dsh-experimental-cot-translation-bundle', 'false'],
       ['@deepseek-ai/dsh-experimental-session-titles-bundle', 'false'],
-      ['@deepseek-ai/dsh-experimental-badge-skill-bundle', 'false'],
       ['@deepseek-ai/dsh-session-auto-resume', 'false'],
       ['@deepseek-ai/dsh-subagent-codex', 'false'],
       ['@deepseek-ai/dsh-subagent-claude-code', 'false'],
@@ -1747,9 +1746,9 @@ describe('web e2e: plugin manager', () => {
     const panel = await openPluginsPanel()
     const expand = panel.locator('[data-mine-group="experimental"] button[aria-expanded]')
     await expand.click()
-    await panel.getByRole('button', { name: 'DSH 徽章技能', exact: true }).click()
+    await panel.getByRole('button', { name: '时间线', exact: true }).click()
     const detail = panel.locator('[data-plugin-detail]')
-    const preview = detail.locator('[data-plugin-preview]').getByRole('img', { name: 'DSH 徽章技能功能预览', exact: true })
+    const preview = detail.locator('[data-plugin-preview]').getByRole('img', { name: '同一次评审的任务树和间隔报告', exact: true })
     await preview.waitFor()
     await preview.evaluate(async (image: HTMLImageElement) => { await image.decode() })
     expect(await preview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(640)
@@ -1762,17 +1761,17 @@ describe('web e2e: plugin manager', () => {
     expect(fits).toBe(true)
     await preview.click()
     expect(await page.getByRole('dialog').count()).toBe(0)
-    await detail.getByText(`v${badgeVersion}`, { exact: true }).waitFor()
-    await detail.getByText(badgeVersion, { exact: true }).waitFor()
+    await detail.getByText(`v${timelineVersion}`, { exact: true }).waitFor()
+    await detail.getByText(timelineVersion, { exact: true }).waitFor()
     await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'preview.expected.md'),
       await captureStableAria(page, '[data-plugin-detail]', scaffold.workspaceCwd, {
-        replacements: [[badgeVersion, '{{version}}']],
+        replacements: [[timelineVersion, '{{version}}']],
       }), MODE)
     const chineseSource = await preview.getAttribute('src')
     try {
       await setLanguage('en')
       const englishPreview = detail.locator('[data-plugin-preview]')
-        .getByRole('img', { name: 'DSH badge skill feature preview', exact: true })
+        .getByRole('img', { name: 'A task tree and interval report for the same review', exact: true })
       await englishPreview.waitFor()
       await englishPreview.evaluate(async (image: HTMLImageElement) => { await image.decode() })
       expect(await englishPreview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(640)
@@ -1830,7 +1829,7 @@ describe('web e2e: plugin manager', () => {
     }
     await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'forge-preview.expected.md'),
       await captureStableAria(page, '[data-plugin-detail]', scaffold.workspaceCwd, {
-        replacements: [[badgeVersion, '{{version}}']],
+        replacements: [[timelineVersion, '{{version}}']],
       }), MODE)
     expect(tripwire.pageErrors).toEqual([])
   })

@@ -7,7 +7,7 @@ import type { BundleInfo } from '@deepseek-ai/dsh-plugin-manager/types'
 import { OFFICIAL_CONNECTOR_CATALOG, type OfficialBundleCatalogEntry } from '@deepseek-ai/dsh-official-bundles'
 
 /** Fixed opening of the skill's catalog entry: the product questions the shipped optional plugins answer. */
-const DESCRIPTION_OPENING = 'Check DSH’s plugins when the user asks how to do something in this app, whether it can, or says a capability is missing or should change: input, thinking or title display, terminals, worktrees, desktop control, automation, access, approvals, badges or signatures, plugin sources'
+const DESCRIPTION_OPENING = 'Check DSH’s plugins when the user asks how to do something in this app, whether it can, or says a capability is missing or should change: input, thinking or title display, terminals, worktrees, desktop control, automation, access, approvals or signatures, plugin sources'
 /**
  * Fixed closing of the skill's catalog entry. Naming all seven apps makes the entry 482 characters, within tool-skill's
  * default `catalogDescriptionMaxLength` of 500, beyond which the catalog would cut these exclusions.
