@@ -810,9 +810,11 @@
   background-color: var(--dsw-alias-interactive-bg-hover);
 }
 
+/* Fit the panel-action rows instead of reserving a fixed card width with
+   trailing empty space. */
 .moreMenu {
-  width: 288px;
-  max-width: calc(100vw - 24px);
+  width: max-content;
+  max-width: min(360px, calc(100vw - 24px));
 }
 
 .panelGlyph {
