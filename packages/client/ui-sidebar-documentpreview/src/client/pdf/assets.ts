@@ -1,7 +1,8 @@
 /** Build-owned, same-version PDF.js resources; all binary assets are decoded locally. */
 import workerSource from 'pdfjs-dist/build/pdf.worker.min.mjs?raw'
+import polyfillsSource from '../../../../../../apps/web/public/polyfills.js?raw'
 
-export { workerSource }
+export { polyfillsSource, workerSource }
 
 /** Resource kinds used by PDF.js 6's BinaryDataFactory requests. */
 export type PdfAssetKind = 'cMapUrl' | 'standardFontDataUrl' | 'wasmUrl'

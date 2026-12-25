@@ -142,7 +142,7 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
   })
   const onboardingStep = requestedOnboarding !== undefined
     ? onboardingSteps.find(step => step.id === requestedOnboarding)
-    : onboardingActive
+    : onboardingActive && !open
       ? onboardingSteps.find(step => !completedOnboarding.has(step.id))
       : undefined
 
@@ -152,9 +152,11 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
   }, [onboardingActive])
 
   const onboardingStepSeen = useRef(onboardingStep)
-  // An onboarding step owns the viewport and marks `#root` inert. The panel portals
-  // beside `#root`, outside that mark, so a step that appears while the panel is open
-  // takes the panel down rather than leaving it focusable behind the onboarding mask.
+  // Automatic onboarding steps wait while the settings panel is open, so a
+  // panel opened during Session loading keeps its place. An explicitly
+  // requested step that appears beneath an open panel still takes it down:
+  // the step marks `#root` inert and portals beside it, so leaving the panel
+  // open would leave it focusable behind the onboarding mask.
   useEffect(() => {
     const appeared = onboardingStepSeen.current === undefined && onboardingStep !== undefined
     onboardingStepSeen.current = onboardingStep

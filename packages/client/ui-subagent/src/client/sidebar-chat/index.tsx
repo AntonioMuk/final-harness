@@ -75,14 +75,14 @@ export function sessionChatAddress(sessionId: SessionId): string {
  * or undefined for another or malformed resource.
  */
 export function parseSubagentChatAddress(value: string): SessionTarget | undefined {
-  let url: URL
-  try {
-    url = new URL(value)
-  } catch (_invalidUrl) {
-    return undefined
-  }
-  if (url.protocol !== 'dsh-resource:' || url.hostname.toLowerCase() !== 'subagentchat') return undefined
-  const parts = url.pathname.split('/').filter(Boolean)
+  // Older Chromium kernels report an empty `hostname` for non-special schemes,
+  // so read the authority, path and query directly instead of via `URL`.
+  const match = /^dsh-resource:\/\/([^/?#]+)([^?#]*)(\?[^#]*)?(?:#.*)?$/iu.exec(value)
+  if (match === null) return undefined
+  if ((match[1] as string).toLowerCase() !== 'subagentchat') return undefined
+  const path = match[2] as string
+  const search = match[3] ?? ''
+  const parts = path.split('/').filter(Boolean)
   if (parts.length !== 2 || parts[0] !== 'session') return undefined
   let sessionId: SessionId
   try {
@@ -90,9 +90,10 @@ export function parseSubagentChatAddress(value: string): SessionTarget | undefin
   } catch (_invalidEncoding) {
     return undefined
   }
-  if (url.search === '') return sessionId
-  const parentSessionId = url.searchParams.get('parent')
-  const mode = url.searchParams.get('mode')
+  if (search === '' || search === '?') return sessionId
+  const params = new URLSearchParams(search.slice(1))
+  const parentSessionId = params.get('parent')
+  const mode = params.get('mode')
   if (parentSessionId === null || parentSessionId === '' || (mode !== 'one-shot' && mode !== 'continuable' && mode !== 'unknown')) {
     return undefined
   }

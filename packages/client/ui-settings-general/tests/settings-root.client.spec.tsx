@@ -457,14 +457,21 @@ describe('SettingsPanel navigation', () => {
     expect(inactive).toHaveLength(0)
   })
 
-  it('takes the panel down when an onboarding step appears beneath it', () => {
-    const { setOnboardingActive } = mount({ onboardingActive: false })
+  it('keeps the panel open when onboarding becomes active and shows the step after closing', () => {
+    const { setOnboardingActive, renderSlot } = mount({ onboardingActive: false })
     openPanel()
     expect(screen.getByRole('dialog')).toBeDefined()
 
-    // The step's overlay marks only #root inert, and the panel is portalled beside it.
+    // Session loading finishes under an already-open panel: the blank Session
+    // makes onboarding active, but the panel stays until the user leaves it.
     setOnboardingActive(true)
+    expect(screen.getByRole('dialog')).toBeDefined()
+    expect(renderSlot.mock.calls.some(call => call[0] === 'settings.onboarding')).toBe(false)
+
+    fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
+    const onboarding = renderSlot.mock.calls.filter(call => call[0] === 'settings.onboarding').at(-1)
+    expect(onboarding?.[1]).toMatchObject({ stepId: 'welcome' })
   })
 
   it('keeps onboarding active before a main Session is retained', () => {

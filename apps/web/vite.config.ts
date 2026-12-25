@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,6 +27,21 @@ function clientDocumentTitle(): Plugin {
     name: 'dsh-client-document-title',
     transformIndexHtml(html) {
       return html.replace('<title>FinalHarness</title>', `<title>${title}</title>`)
+    },
+  }
+}
+
+/** Inline the legacy-browser polyfills so a cached or stale asset copy can never shadow a fix. */
+function inlinePolyfills(): Plugin {
+  const tag = /<script\b[^>]*\bsrc="[^"]*polyfills\.js"[^>]*><\/script>/
+  return {
+    name: 'dsh-inline-polyfills',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        const source = readFileSync(src('./public/polyfills.js'), 'utf8').replace(/<\/script/gi, '<\\/script')
+        return html.replace(tag, () => `<script>\n${source}</script>`)
+      },
     },
   }
 }
@@ -167,7 +183,7 @@ export default defineConfig({
     // React reaches the page only through the module table, from the ui-react
     // Client row; a `react` or `react-dom` import anywhere in the shell graph
     // fails the build.
-    rejectStandaloneServe(), clientDocumentTitle(), brandFontLicense(), katexWoff2Fonts(), rejectShellReact(), emitPreviewPage(),
+    rejectStandaloneServe(), clientDocumentTitle(), inlinePolyfills(), brandFontLicense(), katexWoff2Fonts(), rejectShellReact(), emitPreviewPage(),
     productWebBundleIsolation(src('../..'), src('.')),
   ],
   build: {

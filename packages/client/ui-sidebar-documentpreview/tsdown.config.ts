@@ -7,6 +7,16 @@ import { clientBundle } from '../tsdown.client.ts'
 const require = createRequire(import.meta.url)
 const workerSpecifier = 'pdfjs-dist/build/pdf.worker.min.mjs?raw'
 const workerModule = '\0dsh-pdf-worker.mjs'
+const polyfillsSpecifier = '/apps/web/public/polyfills.js?raw'
+const polyfillsModule = '\0dsh-web-polyfills-source'
+/** PDF.js viewer Autolinker pattern, which uses RegExp `v`-mode set subtraction unsupported before Chromium 112. */
+const pdfViewerAutolinkRegex = String.raw`/\b(?:https?:\/\/|mailto:|www\.)(?:[\S--[\p{P}<>]]|\/|[\S--[\[\]]]+[\S--[\p{P}<>]])+|(?=\p{L})[\S--[@\p{Ps}\p{Pe}<>]]{1,64}@([\S--[[\p{P}--\-]<>]]{1,63}(?:\.[\S--[[\p{P}--\-]<>]]{1,63})+)/gv`
+const pdfViewerLegacyAutolinkRegex = String.raw`/\b(?:https?:\/\/|mailto:|www\.)(?:[^\s\p{P}<>]|\/|[^\s\[\]]+[^\s\p{P}<>])+|(?=\p{L})[^\s@\p{Ps}\p{Pe}<>]{1,64}@((?:[^\s<>\p{P}]|-){1,63}(?:\.(?:[^\s<>\p{P}]|-){1,63})+)/gu`
+/** PDF.js layer dimensions, which use the CSS `round()` function unsupported before Chromium 125. */
+const pdfRoundWidth = 'round(down, var(--total-scale-factor) * ${pageWidth}px, var(--scale-round-x))'
+const pdfRoundHeight = 'round(down, var(--total-scale-factor) * ${pageHeight}px, var(--scale-round-y))'
+const pdfCalcWidth = 'calc(var(--total-scale-factor) * ${pageWidth}px)'
+const pdfCalcHeight = 'calc(var(--total-scale-factor) * ${pageHeight}px)'
 
 /** FortuneSheet omits its repository license from the npm payload. */
 function excelLicenseBanner(): string {
@@ -53,13 +63,44 @@ function pdfAssets(): string {
 const pdfWorker: NonNullable<UserConfig['plugins']> = [{
   name: 'dsh-pdf-worker-source',
   resolveId(source) {
-    return source === workerSpecifier ? workerModule : null
+    if (source === workerSpecifier) return workerModule
+    if (source.replace(/\\/g, '/').endsWith(polyfillsSpecifier)) return polyfillsModule
+    return null
   },
   load(id) {
+    if (id === polyfillsModule) {
+      const path = join(import.meta.dirname, '../../../apps/web/public/polyfills.js')
+      this.addWatchFile(path)
+      return `export default ${JSON.stringify(readFileSync(path, 'utf8'))};`
+    }
     if (id !== workerModule) return null
     const path = require.resolve('pdfjs-dist/build/pdf.worker.min.mjs')
     this.addWatchFile(path)
     return `export default ${JSON.stringify(readFileSync(path, 'utf8'))};`
+  },
+}]
+
+/** Rewrite PDF.js syntax that older Chromium kernels cannot parse or size with. */
+const pdfViewerLegacyRegex: NonNullable<UserConfig['plugins']> = [{
+  name: 'dsh-pdf-viewer-legacy-regex',
+  transform(code, id) {
+    const path = id.replace(/\\/g, '/')
+    if (path.endsWith('/pdfjs-dist/web/pdf_viewer.mjs')) {
+      if (!code.includes(pdfViewerAutolinkRegex)) {
+        throw new Error('pdf.js viewer Autolinker regex changed; update the legacy regex rewrite')
+      }
+      return { code: code.replace(pdfViewerAutolinkRegex, () => pdfViewerLegacyAutolinkRegex), map: null }
+    }
+    if (path.endsWith('/pdfjs-dist/build/pdf.mjs')) {
+      if (!code.includes(pdfRoundWidth) || !code.includes(pdfRoundHeight)) {
+        throw new Error('pdf.js layer dimension styles changed; update the legacy CSS rewrite')
+      }
+      return {
+        code: code.replace(pdfRoundWidth, () => pdfCalcWidth).replace(pdfRoundHeight, () => pdfCalcHeight),
+        map: null,
+      }
+    }
+    return null
   },
 }]
 
@@ -108,7 +149,7 @@ export default (options: Parameters<ReturnType<typeof clientBundle>>[0]): UserCo
         ...config.inputOptions,
         resolve: { ...config.inputOptions?.resolve, mainFields: ['browser', 'module', 'main'], aliasFields: [['browser']] },
       },
-      plugins: [config.plugins, pdfWorker, excelWorker],
+      plugins: [config.plugins, pdfWorker, pdfViewerLegacyRegex, excelWorker],
       define: { ...config.define, __DSH_PDFJS_ASSETS__: pdfAssets() },
     } : config,
   )

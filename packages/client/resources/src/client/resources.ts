@@ -54,17 +54,13 @@ export const RESOURCE_SCHEME = 'dsh-resource'
  * @returns the protocol key, or `undefined` when the address is not a resource address.
  */
 export function protocolOf(address: string): string | undefined {
-  let parsed: URL
-  try {
-    parsed = new URL(address)
-  } catch {
-    // The URL parser rejects strings without a scheme (`/a/b.txt`, `''`);
-    // nothing else throws here, and an unparseable address is simply not ours.
-    return undefined
-  }
-  if (parsed.protocol !== `${RESOURCE_SCHEME}:`) return undefined
-  // A non-special scheme's host is opaque to the URL parser and keeps its case.
-  return parsed.hostname === '' ? undefined : parsed.hostname.toLowerCase()
+  // Older Chromium kernels leave `hostname` empty for non-special schemes, so
+  // read the authority directly instead of asking the URL parser for the host.
+  const match = /^dsh-resource:\/\/([^/?#]+)/iu.exec(address)
+  if (match === null) return undefined
+  const authority = match[1] as string
+  const host = authority.slice(authority.lastIndexOf('@') + 1).replace(/:\d*$/u, '')
+  return host === '' ? undefined : host.toLowerCase()
 }
 
 function idle(status: 'none' | 'loading'): ResourceSnapshot<unknown> {

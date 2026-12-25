@@ -1,6 +1,6 @@
 /** One real module Worker and PDF.js loading task per mounted binary document. */
 import { getDocument, PDFWorker, type PDFDocumentProxy } from 'pdfjs-dist'
-import { createPdfBinaryDataFactory, workerSource } from './assets.ts'
+import { createPdfBinaryDataFactory, polyfillsSource, workerSource } from './assets.ts'
 import { PdfWorkerFailure } from './errors.ts'
 
 const WORKER_READY = 'dsh-pdf-worker-ready'
@@ -80,6 +80,8 @@ export function openPdf(data: Uint8Array<ArrayBuffer>, signal: AbortSignal, repo
     const BinaryDataFactory = createPdfBinaryDataFactory()
     const bytes = data.slice()
     url = URL.createObjectURL(new Blob([
+      polyfillsSource,
+      '\n;\n',
       workerSource,
       `\nself.postMessage({type:${JSON.stringify(WORKER_READY)}});\n`,
     ], { type: 'text/javascript' }))

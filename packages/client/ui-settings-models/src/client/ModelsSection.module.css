@@ -482,13 +482,18 @@
   border-radius: var(--dsw-radius-xl);
 }
 
-/* The add card's mode switch with the one-line purpose of the chosen mode
-   beneath it; the switch hugs its labels rather than spanning the card. */
+/* The add card's mode switch spans the card, with the one-line purpose of
+   the chosen mode beneath it. */
 .addModes {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 8px;
+}
+
+/* The two add modes share the row equally instead of hugging their labels. */
+.addModes > [role='tablist'] {
+  width: 100%;
 }
 
 /* One panel per mode. Both stay mounted while the card is open; the hidden
@@ -502,6 +507,11 @@
 
 .addPanel[hidden] {
   display: none;
+}
+
+/* The catalog provider picker spans the panel like the mode switch above it. */
+.addPanel > .field > select.input {
+  max-width: none;
 }
 
 .addCard,

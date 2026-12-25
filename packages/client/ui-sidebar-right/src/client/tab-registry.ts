@@ -179,7 +179,15 @@ interface Ranked {
  */
 function pathOf(address: string): string | undefined {
   try {
-    return new URL(address).pathname
+    const url = new URL(address)
+    // Older Chromium kernels parse non-special schemes with an empty hostname
+    // and fold `//authority` into the path; strip it to match modern behavior.
+    if (url.hostname === '' && url.pathname.startsWith('//')) {
+      const rest = url.pathname.slice(2)
+      const slash = rest.indexOf('/')
+      return slash === -1 ? '' : rest.slice(slash)
+    }
+    return url.pathname
   } catch {
     // The only thrower is the URL parser rejecting a non-URI address, which by
     // the rule above matches no path pattern.

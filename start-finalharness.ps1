@@ -7,6 +7,12 @@ $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location -LiteralPath $Root
 $env:DSH_TELEMETRY_DISABLED = '1'
+# 自动电脑操作的原生助手需要 .NET SDK；用户目录安装了 SDK 时优先使用，避免只找到了运行时。
+$localDotnet = Join-Path $env:USERPROFILE '.dotnet'
+if (Test-Path -LiteralPath (Join-Path $localDotnet 'dotnet.exe')) {
+  $env:DOTNET_ROOT = $localDotnet
+  $env:PATH = "$localDotnet;$env:PATH"
+}
 $DshArgs = @($args)
 
 function Pause-OnError([string]$Message) {
