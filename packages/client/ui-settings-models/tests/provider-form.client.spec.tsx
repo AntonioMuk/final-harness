@@ -1271,6 +1271,72 @@ describe('hand-declared providers', () => {
     expect(initialize).not.toHaveBeenCalled()
   })
 
+  it('declares a local Ollama route from address and port defaults without an API key', async () => {
+    const { mutate, set, onClose } = mountCard()
+    fireEvent.click(screen.getByRole('tab', { name: en.providerKindOllama }))
+    expect(screen.getByLabelText<HTMLInputElement>(en.customRoute).value).toBe('ollama')
+    expect(screen.getByLabelText<HTMLInputElement>(en.customDisplayName).value).toBe('Ollama')
+    expect(screen.getByLabelText<HTMLInputElement>(en.ollamaHost).value).toBe('http://127.0.0.1')
+    expect(screen.getByLabelText<HTMLInputElement>(en.ollamaPort).value).toBe('11434')
+    expect(screen.getByText(en.ollamaEndpoint.replace('{url}', 'http://127.0.0.1:11434/v1'))).toBeTruthy()
+    expect(screen.queryByLabelText(en.keyInput)).toBeNull()
+    expect(screen.queryByLabelText(en.baseUrl)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
+    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'qwen3:8b' } })
+    fireEvent.click(screen.getByText(en.create))
+    await waitFor(() => { expect(onClose).toHaveBeenCalledWith(true) })
+    expect(firstMutate(mutate)).toEqual({
+      ns: 'llm-pi-ai',
+      ops: [{
+        op: 'set',
+        path: ['providers', 'ollama'],
+        value: {
+          displayName: 'Ollama',
+          api: 'openai-completions',
+          baseURL: 'http://127.0.0.1:11434/v1',
+          models: [{ id: 'qwen3:8b' }],
+        },
+      }],
+      expectedRevision: 7,
+    })
+    expect(set).not.toHaveBeenCalled()
+  })
+
+  it('composes the Ollama endpoint from edited address and port and blocks invalid values', () => {
+    mountCard()
+    fireEvent.click(screen.getByRole('tab', { name: en.providerKindOllama }))
+    fireEvent.change(screen.getByLabelText(en.ollamaHost), { target: { value: '192.168.1.20' } })
+    fireEvent.change(screen.getByLabelText(en.ollamaPort), { target: { value: '11500' } })
+    expect(screen.getByText(en.ollamaEndpoint.replace('{url}', 'http://192.168.1.20:11500/v1'))).toBeTruthy()
+    fireEvent.change(screen.getByLabelText(en.ollamaPort), { target: { value: '70000' } })
+    expect(screen.getByText(en.ollamaPortInvalid)).toBeTruthy()
+    expect(buttonNamed(en.fetchModels).disabled).toBe(true)
+    expect(buttonNamed(en.fetchModels).title).toBe(en.ollamaNeedsEndpoint)
+    fireEvent.change(screen.getByLabelText(en.ollamaHost), { target: { value: 'ftp://192.168.1.20' } })
+    fireEvent.change(screen.getByLabelText(en.ollamaPort), { target: { value: '11434' } })
+    expect(screen.getByText(en.ollamaHostInvalid)).toBeTruthy()
+  })
+
+  it('discovers Ollama models through the OpenAI-compatible endpoint', async () => {
+    const discover = vi.fn(() => Promise.resolve(ok([{ id: 'qwen3:8b' }])))
+    mountCard({}, { discover })
+    fireEvent.click(screen.getByRole('tab', { name: en.providerKindOllama }))
+    fireEvent.click(screen.getByText(en.fetchModels))
+    await waitFor(() => { expect(discover).toHaveBeenCalledTimes(1) })
+    expect(lastProbe(discover)).toMatchObject({
+      settingsNs: 'llm-pi-ai',
+      api: 'openai-completions',
+      baseURL: 'http://127.0.0.1:11434/v1',
+    })
+    expect(await screen.findByText('qwen3:8b')).toBeTruthy()
+  })
+
+  it('picks the next free provider id for an Ollama route', () => {
+    mountCard({ taken: ['openai', 'ollama'] })
+    fireEvent.click(screen.getByRole('tab', { name: en.providerKindOllama }))
+    expect(screen.getByLabelText<HTMLInputElement>(en.customRoute).value).toBe('ollama-2')
+  })
+
   it('writes the whole profile and the key under the derived reference', async () => {
     const { mutate, set, onClose } = mountCard()
 

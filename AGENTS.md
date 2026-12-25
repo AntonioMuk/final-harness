@@ -1,6 +1,8 @@
 # AGENTS.md
 
-DeepSeek Harness is an all-plugin Cordis agent harness. Read [docs/architecture.md](docs/architecture.md) before changing `packages/`; follow [docs/AGENTS.md](docs/AGENTS.md) for documentation.
+> **Fork provenance:** FinalHarness is a secondary development fork of DeepSeekRuntime (upstream repository `deepseek-ai/deepseek-harness`, MIT). Product-facing branding uses FinalHarness, while upstream identifiers (`@deepseek-ai/*` packages, the `dsh` launcher, `DSH_*` variables, and DeepSeek provider names) stay unchanged unless a task explicitly migrates them. Keep this distinction when writing docs, comments, or tests.
+
+FinalHarness is an all-plugin Cordis agent harness. Read [docs/architecture.md](docs/architecture.md) before changing `packages/`; follow [docs/AGENTS.md](docs/AGENTS.md) for documentation.
 
 ## Coding standards
 

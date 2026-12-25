@@ -47,6 +47,41 @@ a{color:inherit;text-underline-offset:3px;padding:8px 0;font-size:14px;line-heig
 button:focus-visible,a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 @media(hover:hover){button:not(:disabled):hover{background:light-dark(#3c3c3d,#d4d4d4)}}
 @media(pointer:coarse){input{font-size:16px;line-height:24px}}
+/* Older Chromium kernels drop light-dark() and color-mix(); keep the page readable there. */
+@supports not (color: light-dark(#fff, #000)) {
+  :root{background:#fafafa;color:#222}
+  .card:not(:has(.methods)),.methods>*{border:.5px solid rgba(128,128,128,.35);background:#fff}
+  .description,.hint{color:rgba(34,34,34,.72)}
+  input{background:#fafafa;border:.5px solid rgba(128,128,128,.4);color:#222}
+  input::placeholder{color:#81858c}
+  input:focus{border-color:#4176e6}
+  input[aria-invalid='true']{border:1px solid #ec1313}
+  .error{color:#ec1313}
+  .notice{border:.5px solid rgba(128,128,128,.35);background:#f5f5f5}
+  .notice[data-state="error"]{color:#a10c0c;border-color:#f5b5b5;background:#fff3f3}
+  button{color:#fff;background:#222}
+  .wordmark{color:#0f1115}
+  .pending-status{color:#81858c}
+  .spinner{border-color:rgba(0,0,0,.1);border-top-color:#0f1115}
+  @media(hover:hover){button:not(:disabled):hover{background:#3c3c3d}}
+  @media(prefers-color-scheme:dark){
+    :root{background:#171717;color:#eee}
+    .card:not(:has(.methods)),.methods>*{border-color:rgba(255,255,255,.2);background:#232324}
+    .description,.hint{color:rgba(238,238,238,.72)}
+    input{background:#1b1b1c;border-color:rgba(255,255,255,.22);color:#eee}
+    input::placeholder{color:#adb2b8}
+    input:focus{border-color:#7aaaff}
+    input[aria-invalid='true']{border-color:#f25a5a}
+    .error{color:#f25a5a}
+    .notice{background:#2a2a2b}
+    .notice[data-state="error"]{color:#ffb3b3;border-color:#8c3030;background:#381e1e}
+    button{color:#222;background:#eee}
+    .wordmark{color:#f9fafb}
+    .pending-status{color:#adb2b8}
+    .spinner{border-color:rgba(255,255,255,.12);border-top-color:#f9fafb}
+    @media(hover:hover){button:not(:disabled):hover{background:#d4d4d4}}
+  }
+}
 `
 
 function scriptJson(value: typeof loginLocales): string {

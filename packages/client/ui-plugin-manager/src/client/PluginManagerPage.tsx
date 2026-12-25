@@ -18,7 +18,7 @@ import {
   IconTrashOutlineRegular, IconWarningOutlineRegular, Input, Menu, MenuItemButton, Modal,
   pointerModality, useClipboardCopy,
   PluginArtworkDefault, PluginArtworkLoop, PluginArtworkSearch, PluginArtworkSubagent, PluginArtworkTerminal,
-  SegmentedTabs, StateDot, Switch, Tag, TerminalBlock, Toast, Tooltip, useDismissOnOutsidePointer,
+  SegmentedTabs, StateDot, Switch, Tag, TerminalBlock, Toast, Tooltip, useAnchoredPopup, useDismissOnOutsidePointer,
   type IconProps, type StateDotState, type TerminalBlockLabels,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ClientEntryState } from '@deepseek-ai/dsh-client-modules/client'
@@ -1171,6 +1171,11 @@ function InstallDialog({
   }, [registryShown, install.registryError])
   // The hook only ever asks to close.
   useDismissOnOutsidePointer(registryToggleRef, registryShown, onToggleRegistry, registryPanelRef)
+  useAnchoredPopup({
+    open: registryShown, anchorRef: registryToggleRef, popupRef: registryPanelRef,
+    placements: ['below-end', 'below-start', 'above-end', 'above-start'],
+    gap: 6, margin: 12,
+  })
   // Escape folds the options and goes no further: the dialog under them listens for the same key.
   const onRegistryKeyDown = useCallback((event: KeyboardEvent): void => {
     if (event.key !== 'Escape') return

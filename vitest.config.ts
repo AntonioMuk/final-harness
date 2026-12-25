@@ -224,7 +224,6 @@ const claudeCodeTestingAliases = {
 // only in built `lib/` output. On a clean checkout Vite resolves that import while transforming the
 // entry, before `vi.mock` can answer it, so the jsdom assembly suites need a resolvable stand-in.
 const liveshareRemoteBuild = fileURLToPath(new URL('./packages/experimental/liveshare/lib/typert.remote-client.js', import.meta.url))
-const chatImportRemoteBuild = fileURLToPath(new URL('./packages/account/deepseek-chat-import/lib/typert.remote-client.js', import.meta.url))
 const autoResumeRemoteBuild = fileURLToPath(new URL('./packages/experimental/session-auto-resume/lib/typert.remote-client.js', import.meta.url))
 const hmrRemoteBuild = fileURLToPath(new URL('./packages/client/hmr/lib/typert.remote-client.js', import.meta.url))
 const connectorsRemoteBuild = fileURLToPath(new URL('./packages/experimental/client-ui-connectors/lib/typert.remote-client.js', import.meta.url))
@@ -240,9 +239,6 @@ const generatedRemoteAliases = {
   },
   ...existsSync(liveshareRemoteBuild) ? {} : {
     '@deepseek-ai/dsh-experimental-liveshare/remote': fileURLToPath(new URL('./packages/experimental/liveshare/tests/generated-remote-stub.ts', import.meta.url)),
-  },
-  ...existsSync(chatImportRemoteBuild) ? {} : {
-    '@deepseek-ai/dsh-deepseek-chat-import/remote': fileURLToPath(new URL('./packages/account/deepseek-chat-import/tests/generated-remote-stub.ts', import.meta.url)),
   },
   ...existsSync(connectorsRemoteBuild) ? {} : {
     '@deepseek-ai/dsh-client-ui-connectors/remote': fileURLToPath(new URL('./packages/experimental/client-ui-connectors/tests/generated-remote-stub.ts', import.meta.url)),
@@ -439,12 +435,6 @@ export default defineConfig({
         // The Team browser entry binds its source-covered mount lifecycle to
         // the generated Team Remote contribution, which likewise exists only in lib.
         'packages/client/ui-agent-team/src/client/index.ts',
-        // The speech entry also imports generated Remote definitions; voice-input.e2e.ts
-        // exercises the built entry, while source tests cover mountVoiceInput.
-        'packages/experimental/client-ui-voice-input/src/client/index.ts',
-        // The read-aloud entry imports generated Remote definitions as well; read-aloud.e2e.ts
-        // exercises the built entry, while source tests cover mountReadAloud.
-        'packages/experimental/client-ui-read-aloud/src/client/index.ts',
         // The permission entry binds generated Remote code; cua-permissions.e2e.ts covers
         // its built entry, while source tests exercise mountCuaPermissions and its UI.
         'packages/computer-use/cua/src/client/index.ts',

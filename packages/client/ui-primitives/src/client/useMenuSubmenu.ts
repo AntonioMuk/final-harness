@@ -3,6 +3,8 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { Ref, RefObject, SyntheticEvent } from 'react'
 import type { MenuEntry, MenuItem } from './Menu.tsx'
 import { submenuNeedsPage } from './menu-submenu-position.ts'
+import { computeAnchorPosition, supportsAnchorPositioning } from './anchor-fallback.ts'
+import { overlayTopMargin } from './overlay-top-margin.ts'
 import { usePointerGrace } from './pointer-grace.ts'
 import { menuPopupSelector } from './useModalLayer.ts'
 
@@ -101,6 +103,71 @@ export function useMenuSubmenu(options: {
       observer.disconnect()
     }
   }, [visible, entry, trigger, listRef])
+  // Older Chromium kernels drop CSS anchor positioning; place the child card
+  // from the parent card's box and the active row's offset while visible.
+  useLayoutEffect(() => {
+    if (!visible || hidden || supportsAnchorPositioning()) return
+    const panel = panelRef.current
+    const parent = listRef.current
+    if (panel === null || parent === null || trigger === null) return
+    const place = (): void => {
+      const parentRect = parent.getBoundingClientRect()
+      const style = panel.style
+      style.position = 'fixed'
+      style.margin = '0'
+      style.left = 'auto'
+      style.top = 'auto'
+      style.right = 'auto'
+      style.bottom = 'auto'
+      style.minWidth = ''
+      style.maxHeight = ''
+      const viewportWidth = document.documentElement.clientWidth || window.innerWidth
+      const viewportHeight = document.documentElement.clientHeight || window.innerHeight
+      const margin = 12
+      if (page) {
+        const minWidth = Math.min(parentRect.width, Math.max(0, viewportWidth - margin * 2))
+        const left = Math.max(margin, Math.min(parentRect.left, viewportWidth - margin - minWidth))
+        const top = Math.max(overlayTopMargin(margin), parentRect.top)
+        style.minWidth = `${Math.round(minWidth)}px`
+        style.maxWidth = `${Math.max(0, viewportWidth - margin * 2)}px`
+        style.left = `${Math.round(left)}px`
+        style.top = `${Math.round(top)}px`
+        style.maxHeight = `${Math.round(Math.max(0, viewportHeight - margin - top))}px`
+        return
+      }
+      const triggerRect = trigger.getBoundingClientRect()
+      const rowTop = parentRect.top + (triggerRect.top - parentRect.top)
+      const anchor = {
+        left: parentRect.left, right: parentRect.right,
+        top: rowTop, bottom: rowTop + triggerRect.height,
+        width: parentRect.width, height: triggerRect.height,
+      }
+      const natural = panel.getBoundingClientRect()
+      const position = computeAnchorPosition(anchor, { width: natural.width, height: natural.height }, {
+        placements: ['right-start', 'left-start', 'right-end', 'left-end'], gap: 4, margin,
+      })
+      style.left = `${Math.round(position.left)}px`
+      style.top = `${Math.round(position.top)}px`
+      if (position.maxHeight !== undefined) style.maxHeight = `${Math.round(position.maxHeight)}px`
+    }
+    let frame = 0
+    const schedule = (): void => {
+      if (frame !== 0) return
+      frame = requestAnimationFrame(() => { frame = 0; place() })
+    }
+    place()
+    window.addEventListener('resize', schedule)
+    parent.addEventListener('scroll', schedule, true)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
+    for (const element of [parent, trigger, panel]) observer?.observe(element)
+    return () => {
+      if (frame !== 0) cancelAnimationFrame(frame)
+      window.removeEventListener('resize', schedule)
+      parent.removeEventListener('scroll', schedule, true)
+      observer?.disconnect()
+    }
+  }, [visible, hidden, page, trigger, entry, listRef])
+
   const focusFirstChild = (): void => {
     const panel = panelRef.current
     const first = panel?.querySelector<HTMLButtonElement>('button[role="menuitem"]:not(:disabled):not([data-menu-back])')

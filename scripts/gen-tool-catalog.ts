@@ -41,8 +41,6 @@ import type { ImageAttachmentLimits, ImageAttachmentRef, SaveImageAttachment, St
 import UserQuestionService from '@deepseek-ai/dsh-user-questions'
 import PlanModeController from '@deepseek-ai/dsh-plan-mode'
 import WebRuntime from '@deepseek-ai/dsh-web'
-import DeepSeekAuth from '@deepseek-ai/dsh-deepseek-auth'
-import * as WebDeepSeekApi from '@deepseek-ai/dsh-web-deepseek-api'
 import * as WebFetchLocal from '@deepseek-ai/dsh-web-fetch-http'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import type { SubagentProvider } from '@deepseek-ai/dsh-subagent'
@@ -783,13 +781,10 @@ const TOOL_PACKAGES: ToolPackage[] = [
     requires: ['ctx.tools', 'ctx.web', 'ctx.systemPrompt', 'ctx.agents'],
     writes: ['tool/call', 'tool/result'],
     async mount(ctx) {
-      // Mount search and fetch providers so both tools register. Their schemas
-      // do not depend on provider identity or availability. The DeepSeek
-      // provider starts only beside the authentication service.
+      // Mount the HTTP fetch provider so both tools register. Their schemas
+      // do not depend on provider identity or availability.
       await ctx.plugin(AgentRegistry)
       await ctx.plugin(WebRuntime)
-      await ctx.plugin(DeepSeekAuth)
-      await ctx.plugin(WebDeepSeekApi)
       await ctx.plugin(WebFetchLocal)
       await ctx.plugin(ToolWeb)
     },

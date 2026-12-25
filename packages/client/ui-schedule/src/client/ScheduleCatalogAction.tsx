@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import {
   IconClockOutlineRegular,
   IconTrashOutlineRegular,
+  useAnchoredPopup,
   useDismissOnOutsidePointer,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -57,6 +58,11 @@ function SessionScheduleCatalog({
   const anchorName = `--dsh-schedule-catalog-${useId().replace(/[^\w-]/g, '')}`
 
   useDismissOnOutsidePointer(rootRef, open, setOpen, catalogRef)
+  useAnchoredPopup({
+    open, anchorRef: triggerRef, popupRef: catalogRef,
+    placements: ['below-start', 'below-end', 'above-start', 'above-end'],
+    gap: 5, margin: 16,
+  })
 
   useEffect(() => {
     if (!open) return

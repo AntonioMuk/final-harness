@@ -30,7 +30,7 @@
 Usage: dsh [--profile] <name> [options] [app-args...]
        dsh plugin --profile <name> <pnpm-args...>
 
-dsh: boot a DeepSeek Harness profile — an ordered stack of plugin-bundle patch
+dsh: boot a FinalHarness profile — an ordered stack of plugin-bundle patch
 layers under your own overrides.
 
 Arguments:
@@ -109,7 +109,7 @@ Example:
 ```text
 Usage: dsh --profile cua-mcp [options]
 
-Serve DeepSeek Harness Computer Use to an MCP client over stdio.
+Serve FinalHarness Computer Use to an MCP client over stdio.
 
 Options:
   -h, --help  display help for command
@@ -166,7 +166,7 @@ Examples:
 ```text
 Usage: dsh --profile sdk [options]
 
-Serve DeepSeek Harness SDK clients over stdio JSON-RPC.
+Serve FinalHarness SDK clients over stdio JSON-RPC.
 
 Options:
   -h, --help  show this help
@@ -184,7 +184,7 @@ Example:
 ```text
 Usage: dsh --profile sdk-minimal [options]
 
-Serve DeepSeek Harness SDK clients over stdio JSON-RPC.
+Serve FinalHarness SDK clients over stdio JSON-RPC.
 
 Options:
   -h, --help  show this help
@@ -202,7 +202,7 @@ Example:
 ```text
 Usage: dsh --profile sdk-preset [options]
 
-Serve DeepSeek Harness SDK clients over stdio JSON-RPC.
+Serve FinalHarness SDK clients over stdio JSON-RPC.
 
 Options:
   -h, --help  show this help
@@ -220,7 +220,7 @@ Example:
 ```text
 Usage: dsh --profile web [options]
 
-Serve the DeepSeek Harness browser UI.
+Serve the FinalHarness browser UI.
 
 Options:
   --host <host>                  bind address: one concrete IPv4 or IPv6 literal

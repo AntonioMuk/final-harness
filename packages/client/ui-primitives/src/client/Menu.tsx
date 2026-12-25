@@ -13,6 +13,7 @@ import { observeComposition } from './keyboard-composition.ts'
 import { focusWithoutRing } from './focus.ts'
 import { touchModality } from './input-modality.ts'
 import { MenuSurface } from './MenuSurface.tsx'
+import { placeAnchoredPopup, supportsAnchorPositioning, type AnchorPlacement } from './anchor-fallback.ts'
 import { SearchField } from './SearchField.tsx'
 import css from './Menu.module.css'
 
@@ -338,6 +339,50 @@ export function Menu({ open, anchor, items = [], children, submenuBackLabel, sel
   const anchorName = `--dsh-menu-trigger-${menuId.replace(/[^\w-]/g, '')}`
   const [externalAnchor, setExternalAnchor] = useState<HTMLElement | null>(null)
   const positioned = !portal || anchorRef === undefined || externalAnchor !== null
+  const returnFocusRef = useRef(returnFocus)
+  returnFocusRef.current = returnFocus
+  // CSS anchor positioning is unavailable in older Chromium kernels (including
+  // Chrome 109 on Windows 7); place the portaled card against its trigger in JS.
+  useLayoutEffect(() => {
+    if (!open || !portal || !positioned || supportsAnchorPositioning()) return
+    const list = listRef.current
+    if (list === null) return
+    const resolveAnchor = (): HTMLElement | null =>
+      returnFocusRef.current?.() ?? (anchorRef === undefined ? rootRef.current : anchorRef.current)
+    const placements: readonly AnchorPlacement[] = side === 'top'
+      ? align === 'end' ? ['above-end', 'above-start', 'below-end', 'below-start'] : ['above-start', 'above-end', 'below-start', 'below-end']
+      : side === 'right'
+        ? ['right-start', 'left-start', 'below-start', 'above-start']
+        : align === 'end' ? ['below-end', 'below-start', 'above-start', 'above-end'] : ['below-start', 'below-end', 'above-start', 'above-end']
+    let frame = 0
+    const placeNow = (): void => {
+      frame = 0
+      const anchor = resolveAnchor()
+      if (anchor === null) return
+      const rect = anchor.getBoundingClientRect()
+      const box = contextual && pointX !== undefined && pointY !== undefined
+        ? { left: rect.left, top: rect.top, right: rect.left, bottom: rect.top, width: 0, height: 0 }
+        : { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height }
+      placeAnchoredPopup(box, list, { placements, gap: 4, margin: 12, matchAnchorWidth: minWidthFromAnchor })
+    }
+    const schedule = (): void => {
+      if (frame !== 0) return
+      frame = requestAnimationFrame(placeNow)
+    }
+    placeNow()
+    window.addEventListener('resize', schedule)
+    window.addEventListener('scroll', schedule, true)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
+    observer?.observe(list)
+    const anchor = resolveAnchor()
+    if (anchor !== null) observer?.observe(anchor)
+    return () => {
+      if (frame !== 0) cancelAnimationFrame(frame)
+      window.removeEventListener('resize', schedule)
+      window.removeEventListener('scroll', schedule, true)
+      observer?.disconnect()
+    }
+  }, [open, portal, positioned, side, align, contextual, minWidthFromAnchor, pointX, pointY, anchorRef])
   // External refs can attach after this component or replace their element
   // without changing ref identity. Publish the anchor after all refs commit.
   useEffect(() => {

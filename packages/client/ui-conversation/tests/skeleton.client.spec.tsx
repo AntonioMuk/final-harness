@@ -449,7 +449,7 @@ describe('Hero chrome', () => {
   it('renders the English preview badge through the hero locale seat', () => {
     const renderSlot = vi.fn<(key: string, owner: object, opts?: { fallback?: ReactNode }) => ReactNode>(() => null)
     const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} />)
-    expect(view.getByText('Into the Unknown')).toBeTruthy()
+    expect(view.getByText('From Start to Finish')).toBeTruthy()
     expect(view.getByText('Preview')).toBeTruthy()
     expect(renderSlot).toHaveBeenCalledOnce()
     expect(renderSlot.mock.calls[0]?.[0]).toBe('conversation.hero.brand.mark')
@@ -461,14 +461,14 @@ describe('Hero chrome', () => {
   it('shows an owner headline instead of the default headline and preview badge', () => {
     const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={(() => null) as never} headline="Review demo #42" />)
     expect(view.getByText('Review demo #42')).toBeTruthy()
-    expect(view.queryByText('Into the Unknown')).toBeNull()
+    expect(view.queryByText('From Start to Finish')).toBeNull()
     expect(view.queryByText('Preview')).toBeNull()
   })
 
   it('keeps the preview badge beside what a headline layer renders in place of the default headline', () => {
     const renderSlot = (key: string) => key === 'conversation.hero.headline' ? <span>Good morning</span> : null
     const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} standalone />)
-    expect(view.queryByText('Into the Unknown')).toBeNull()
+    expect(view.queryByText('From Start to Finish')).toBeNull()
     expect(view.getByText('Preview').parentElement).toBe(view.getByText('Good morning').parentElement)
   })
 
@@ -646,7 +646,7 @@ describe('ConversationRoot resident composer', () => {
     expect(b.slotCalls).not.toContain('conversation.session.header.utilities')
     expect(b.headerFactory).not.toHaveBeenCalled()
     expect(b.slotCalls).not.toContain('conversation.session.header.actions')
-    expect(b.view.getByText('探索未至之境')).toBeTruthy()
+    expect(b.view.getByText('至始而终')).toBeTruthy()
     expect(b.view.getByText('预览版')).toBeTruthy()
     expect(b.view.queryByTestId('view-chat')).toBeNull()
     // The same machine-backed textarea is live in the hero, and the
@@ -680,7 +680,7 @@ describe('ConversationRoot resident composer', () => {
     expect(conversationPhase(failed, EMPTY_CONVERSATION_SNAPSHOT)).toBe('engaging')
     const b = mount(failed, undefined, undefined, { summaryBlank: true })
     expect(b.view.container.querySelector('[data-phase]')?.getAttribute('data-phase')).toBe('active')
-    expect(b.view.queryByText('探索未至之境')).toBeNull()
+    expect(b.view.queryByText('至始而终')).toBeNull()
   })
 
   it('settling phase: a summary that does not prove the session blank hides the composer while it opens', () => {
@@ -712,7 +712,7 @@ describe('ConversationRoot resident composer', () => {
     // blank the column for the history round-trip.
     const root = b.view.container.querySelector('[data-phase]')
     expect(root?.getAttribute('data-phase')).toBe('hero')
-    expect(b.view.getByText('探索未至之境')).toBeTruthy()
+    expect(b.view.getByText('至始而终')).toBeTruthy()
     expect(b.view.getByRole('textbox')).toBeTruthy()
   })
 
@@ -749,13 +749,13 @@ describe('ConversationRoot resident composer', () => {
   it('passes the main home headline text to headline layers and keeps the preview badge beside them', () => {
     const b = mount(sessionSnapshotOf({ blank: true }))
     const headline = b.view.getByTestId('hero-headline')
-    expect(headline.textContent).toBe('探索未至之境')
+    expect(headline.textContent).toBe('至始而终')
     expect(b.view.getByText('预览版').parentElement).toBe(headline.parentElement)
   })
 
   it('keeps an embedded home headline out of the headline slot', () => {
     const b = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, { embedded: true })
-    expect(b.view.getByText('探索未至之境')).toBeTruthy()
+    expect(b.view.getByText('至始而终')).toBeTruthy()
     expect(b.view.queryByTestId('hero-headline')).toBeNull()
     expect(b.slotCalls).not.toContain('conversation.hero.headline')
   })

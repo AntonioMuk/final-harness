@@ -5,8 +5,9 @@
  * @see [Adding and deleting providers](../../README.md#adding-and-deleting-providers)
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import type { ChangeEvent, ReactNode } from 'react'
+import { SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { apiKeyFailure } from './apiKey.ts'
 import { ApiKeyInput } from './ApiKeyInput.tsx'
@@ -55,6 +56,69 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
+/** Which API family the card declares: a generic custom endpoint or a local Ollama server. */
+type CustomKind = 'openai' | 'ollama'
+
+/** Default host shown for a local Ollama server. */
+const OLLAMA_DEFAULT_HOST = 'http://127.0.0.1'
+
+/** Default port shown for a local Ollama server. */
+const OLLAMA_DEFAULT_PORT = '11434'
+
+/** Wire protocol used to reach Ollama through its OpenAI-compatible `/v1` surface. */
+const OLLAMA_PROTOCOL = 'openai-completions'
+
+/** Resolved local Ollama endpoint and the per-field validation facts behind it. */
+interface OllamaEndpoint {
+  /** OpenAI-compatible base URL, present only when both the address and the port are valid. */
+  url?: string
+  hostInvalid: boolean
+  portInvalid: boolean
+}
+
+/** Pick a provider id that names the Ollama route without shadowing a declared provider. */
+function defaultOllamaRoute(taken: readonly string[]): string {
+  if (!taken.includes('ollama')) return 'ollama'
+  let suffix = 2
+  while (taken.includes(`ollama-${suffix}`)) suffix += 1
+  return `ollama-${suffix}`
+}
+
+/**
+ * Resolve the Ollama server address and port into the OpenAI-compatible `/v1` base URL.
+ * The address accepts a bare host or an HTTP(S) origin; the separate port field always applies.
+ * @param host - host or origin the user entered.
+ * @param port - port text the user entered.
+ * @returns the composed base URL when both fields are valid, and each field's validity.
+ */
+function resolveOllamaEndpoint(host: string, port: string): OllamaEndpoint {
+  const rawHost = host.trim().replace(/\/+$/u, '')
+  let origin = ''
+  let hostInvalid = true
+  if (rawHost.length > 0) {
+    const withScheme = /^[a-z][a-z0-9+.-]*:\/\//iu.test(rawHost) ? rawHost : `http://${rawHost}`
+    try {
+      const parsed = new URL(withScheme)
+      const http = parsed.protocol === 'http:' || parsed.protocol === 'https:'
+      const plainPath = parsed.pathname === '/' || parsed.pathname === ''
+      if (http && parsed.hostname.length > 0 && plainPath && parsed.search === '' && parsed.hash === '') {
+        origin = `${parsed.protocol}//${parsed.hostname}`
+        hostInvalid = false
+      }
+    } catch {
+      // An unparseable address leaves the field invalid; the form shows the error beside it.
+    }
+  }
+  const rawPort = port.trim()
+  const portNumber = Number(rawPort)
+  const portInvalid = !/^\d+$/u.test(rawPort) || !Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535
+  return {
+    ...hostInvalid || portInvalid ? {} : { url: `${origin}:${portNumber}/v1` },
+    hostInvalid,
+    portInvalid,
+  }
+}
+
 /** A requirement of the card that no field reports until a create is refused for it. */
 type Requirement = 'route' | 'baseURL' | 'models' | 'key'
 
@@ -100,6 +164,10 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
   const [displayName, setDisplayName] = useState('')
   const [baseURL, setBaseURL] = useState('')
   const [protocol, setProtocol] = useState(protocols[0] ?? '')
+  const [kind, setKind] = useState<CustomKind>('openai')
+  const kindId = useId()
+  const [ollamaHost, setOllamaHost] = useState(OLLAMA_DEFAULT_HOST)
+  const [ollamaPort, setOllamaPort] = useState(OLLAMA_DEFAULT_PORT)
   const [keyDraft, setKeyDraft] = useState('')
   const [models, setModels] = useState<readonly ModelDraft[]>([])
   const [busy, setBusy] = useState(false)
@@ -121,18 +189,23 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
 
   const routeInvalid = route.length > 0 && !ROUTE_PATTERN.test(route)
   const routeTaken = taken.includes(route)
-  const normalizedBaseURL = baseURL.trim()
-  const baseUrlInvalid = baseURL.length > 0 && !isHttpUrl(normalizedBaseURL)
+  const ollama = kind === 'ollama'
+  const ollamaAvailable = protocols.includes(OLLAMA_PROTOCOL)
+  const ollamaEndpoint = resolveOllamaEndpoint(ollamaHost, ollamaPort)
+  const ollamaUrl = ollamaEndpoint.url
+  const normalizedBaseURL = ollama ? (ollamaUrl ?? '') : baseURL.trim()
+  const baseUrlInvalid = !ollama && baseURL.length > 0 && !isHttpUrl(normalizedBaseURL)
+  const effectiveProtocol = ollama ? OLLAMA_PROTOCOL : protocol
   // Rows are checked by the same per-row validator the editor cards use, so a
   // bad row is named by its position here too. Capacities have route-level
   // fallbacks; what a route cannot default is at least one model. Every row of
   // this hand-declared route edits its reasoning levels, so they are checked too.
-  const reasoning = protocolReasoningLevels(protocol, reasoningLevels)
+  const reasoning = protocolReasoningLevels(effectiveProtocol, reasoningLevels)
   const modelFailure = validateDeepSeekModels(models)
     ?? validateReasoningEfforts(models, reasoning.levelsOnly ? reasoning.levels : undefined)
   // A blank key is a legal choice only where the protocol can authenticate without one.
-  const keyMissing = protocolNeedsKey(protocol) && keyDraft.trim().length === 0
-  const keyFailure = keyMissing ? 'keyRequired' as const : apiKeyFailure(keyDraft)
+  const keyMissing = !ollama && protocolNeedsKey(protocol) && keyDraft.trim().length === 0
+  const keyFailure = ollama ? undefined : keyMissing ? 'keyRequired' as const : apiKeyFailure(keyDraft)
   // The typed key with paste whitespace removed. A blank field yields an empty
   // string, which the create path reads as "no key supplied" — a route may
   // legitimately authenticate through the provider's own ambient discovery.
@@ -152,7 +225,7 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
   /** Perform the create, returning a failure message or undefined. */
   const createOnce = async (): Promise<string | undefined> => {
     const keyRef = deriveKeyRef(route)
-    const storesKey = keyValue.length > 0
+    const storesKey = !ollama && keyValue.length > 0
     if (!committed) {
       const profile = {
         ...displayName.length === 0 ? {} : { displayName },
@@ -161,7 +234,7 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
         // key left blank keeps its provider-native auth path (a credential
         // chain, ADC) instead of resolving a reference nothing ever sets.
         ...storesKey ? { apiKeyEnv: keyRef } : {},
-        api: protocol,
+        api: effectiveProtocol,
         baseURL: normalizedBaseURL,
         models: models.map(model => ({ ...model })),
       }
@@ -212,6 +285,15 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
 
   const cancel = useCallback((): void => { onClose(committed) }, [committed, onClose])
 
+  const changeKind = useCallback((next: string): void => {
+    const chosen: CustomKind = next === 'ollama' ? 'ollama' : 'openai'
+    setKind(chosen)
+    if (chosen === 'ollama') {
+      setRoute(previous => (previous.length === 0 ? defaultOllamaRoute(taken) : previous))
+      setDisplayName(previous => (previous.length === 0 ? 'Ollama' : previous))
+    }
+  }, [taken])
+
   const submit = useCallback((): void => {
     if (ready) void create()
     else setRefused({ attempt: refused.attempt + 1, unmet })
@@ -219,6 +301,25 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
 
   return (
     <div ref={card} className={styles['editor']} data-footer-note={failure !== undefined || undefined}>
+      <div className={styles['field']}>
+        <span className={styles['fieldLabel']}>{t('providerKind')}</span>
+        <SegmentedControl
+          id={kindId}
+          label={t('providerKind')}
+          value={kind}
+          disabled={profileDisabled}
+          options={[
+            { value: 'openai', label: t('providerKindOpenAI') },
+            {
+              value: 'ollama',
+              label: t('providerKindOllama'),
+              disabled: !ollamaAvailable,
+              ...ollamaAvailable ? {} : { title: t('addCustomUnavailable') },
+            },
+          ]}
+          onChange={changeKind}
+        />
+      </div>
       {/* The two names of the route sit side by side, as do the protocol and
           the endpoint whose example it decides; a narrow card stacks each pair. */}
       <div className={styles['fieldPair']}>
@@ -228,7 +329,7 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
             className={styles['input']}
             type="text"
             value={route}
-            placeholder="acme-gateway"
+            placeholder={ollama ? 'ollama' : 'acme-gateway'}
             aria-label={t('customRoute')}
             aria-invalid={routeInvalid || routeTaken || reported('route')}
             disabled={profileDisabled}
@@ -254,57 +355,103 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
           />
         </div>
       </div>
-      <div className={styles['fieldPair']}>
-        <div className={styles['field']}>
-          <span className={styles['fieldLabel']}>{t('customApi')}</span>
-          <select
-            className={`${styles['input']} ${styles['selectInput']}`}
-            value={protocol}
-            aria-label={t('customApi')}
-            disabled={profileDisabled}
-            onChange={(event) => { setProtocol(event.target.value) }}
-          >
-            {protocols.map(choice => <option key={choice} value={choice}>{protocolLabel(t, choice)}</option>)}
-          </select>
-        </div>
-        <div className={styles['field']}>
-          <span className={styles['fieldLabel']}>{t('baseUrl')}</span>
-          <input
-            className={styles['input']}
-            type="text"
-            value={baseURL}
-            placeholder={t(BASE_URL_PLACEHOLDERS[protocol] ?? 'customBaseUrlPlaceholder')}
-            aria-label={t('baseUrl')}
-            aria-invalid={baseUrlInvalid || reported('baseURL')}
-            disabled={profileDisabled}
-            onChange={(event) => { setBaseURL(event.target.value) }}
-          />
-          {baseUrlInvalid ? <p className={styles['error']}>{t('customBaseUrlInvalid')}</p> : null}
-          {/* An address of spaces alone is already reported as no valid URL. */}
-          {reported('baseURL') && !baseUrlInvalid ? <p className={styles['error']}>{t('customNeedsBaseUrl')}</p> : null}
-        </div>
-      </div>
-      <div className={styles['field']}>
-        <span className={styles['fieldLabel']}>{t('keyInput')}</span>
-        <ApiKeyInput
-          t={t}
-          value={keyDraft}
-          placeholder={t('keyPlaceholder')}
-          aria-label={t('keyInput')}
-          invalid={keyFailure !== undefined && (!keyMissing || reported('key'))}
-          required={protocolNeedsKey(protocol)}
-          disabled={disabled}
-          onChange={onKeyChange}
-        />
-        {/* A create card has no stored key to keep, so the blank case says
-            what a blank field means here instead: this route may authenticate
-            through the provider's own ambient discovery or OAuth. A key the
-            protocol requires is a requirement still to meet, and a fault once
-            a create was refused for it. */}
-        {keyFailure === undefined
-          ? null
-          : <p className={styles[keyMissing && !reported('key') ? 'advancedHint' : 'error']}>{t(keyFailure === 'keyBlank' ? 'keyBlankNew' : keyFailure)}</p>}
-      </div>
+      {ollama
+        ? (
+          <>
+            <div className={styles['fieldPair']}>
+              <div className={styles['field']}>
+                <span className={styles['fieldLabel']}>{t('ollamaHost')}</span>
+                <input
+                  className={styles['input']}
+                  type="text"
+                  value={ollamaHost}
+                  placeholder={OLLAMA_DEFAULT_HOST}
+                  aria-label={t('ollamaHost')}
+                  aria-invalid={ollamaEndpoint.hostInvalid || reported('baseURL')}
+                  disabled={profileDisabled}
+                  onChange={(event) => { setOllamaHost(event.target.value) }}
+                />
+                {ollamaEndpoint.hostInvalid ? <p className={styles['error']}>{t('ollamaHostInvalid')}</p> : null}
+              </div>
+              <div className={styles['field']}>
+                <span className={styles['fieldLabel']}>{t('ollamaPort')}</span>
+                <input
+                  className={styles['input']}
+                  type="text"
+                  inputMode="numeric"
+                  value={ollamaPort}
+                  placeholder={OLLAMA_DEFAULT_PORT}
+                  aria-label={t('ollamaPort')}
+                  aria-invalid={ollamaEndpoint.portInvalid || reported('baseURL')}
+                  disabled={profileDisabled}
+                  onChange={(event) => { setOllamaPort(event.target.value) }}
+                />
+                {ollamaEndpoint.portInvalid ? <p className={styles['error']}>{t('ollamaPortInvalid')}</p> : null}
+              </div>
+            </div>
+            <p className={styles['advancedHint']}>{t('ollamaHint')}</p>
+            {ollamaUrl === undefined
+              ? null
+              : <p className={styles['advancedHint']}>{t('ollamaEndpoint').replace('{url}', ollamaUrl)}</p>}
+          </>
+        )
+        : (
+          <div className={styles['fieldPair']}>
+            <div className={styles['field']}>
+              <span className={styles['fieldLabel']}>{t('customApi')}</span>
+              <select
+                className={`${styles['input']} ${styles['selectInput']}`}
+                value={protocol}
+                aria-label={t('customApi')}
+                disabled={profileDisabled}
+                onChange={(event) => { setProtocol(event.target.value) }}
+              >
+                {protocols.map(choice => <option key={choice} value={choice}>{protocolLabel(t, choice)}</option>)}
+              </select>
+            </div>
+            <div className={styles['field']}>
+              <span className={styles['fieldLabel']}>{t('baseUrl')}</span>
+              <input
+                className={styles['input']}
+                type="text"
+                value={baseURL}
+                placeholder={t(BASE_URL_PLACEHOLDERS[protocol] ?? 'customBaseUrlPlaceholder')}
+                aria-label={t('baseUrl')}
+                aria-invalid={baseUrlInvalid || reported('baseURL')}
+                disabled={profileDisabled}
+                onChange={(event) => { setBaseURL(event.target.value) }}
+              />
+              {baseUrlInvalid ? <p className={styles['error']}>{t('customBaseUrlInvalid')}</p> : null}
+              {/* An address of spaces alone is already reported as no valid URL. */}
+              {reported('baseURL') && !baseUrlInvalid ? <p className={styles['error']}>{t('customNeedsBaseUrl')}</p> : null}
+            </div>
+          </div>
+        )}
+      {ollama
+        ? null
+        : (
+          <div className={styles['field']}>
+            <span className={styles['fieldLabel']}>{t('keyInput')}</span>
+            <ApiKeyInput
+              t={t}
+              value={keyDraft}
+              placeholder={t('keyPlaceholder')}
+              aria-label={t('keyInput')}
+              invalid={keyFailure !== undefined && (!keyMissing || reported('key'))}
+              required={protocolNeedsKey(protocol)}
+              disabled={disabled}
+              onChange={onKeyChange}
+            />
+            {/* A create card has no stored key to keep, so the blank case says
+                what a blank field means here instead: this route may authenticate
+                through the provider's own ambient discovery or OAuth. A key the
+                protocol requires is a requirement still to meet, and a fault once
+                a create was refused for it. */}
+            {keyFailure === undefined
+              ? null
+              : <p className={styles[keyMissing && !reported('key') ? 'advancedHint' : 'error']}>{t(keyFailure === 'keyBlank' ? 'keyBlankNew' : keyFailure)}</p>}
+          </div>
+        )}
       <ModelListEditor
         models={models}
         onChange={setModels}
@@ -316,12 +463,14 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
         probe={{
           settingsNs: NS,
           baseURL: normalizedBaseURL,
-          api: protocol,
-          ...keyValue.length === 0 ? {} : { apiKey: keyValue },
+          api: effectiveProtocol,
+          ...!ollama && keyValue.length > 0 ? { apiKey: keyValue } : {},
         }}
-        probeBlocked={baseUrlInvalid
-          ? 'customBaseUrlInvalid'
-          : keyFailure === 'keyBlank' ? 'keyBlankNew' : keyFailure}
+        probeBlocked={ollama
+          ? (ollamaUrl === undefined ? 'ollamaNeedsEndpoint' : undefined)
+          : baseUrlInvalid
+            ? 'customBaseUrlInvalid'
+            : keyFailure === 'keyBlank' ? 'keyBlankNew' : keyFailure}
         operations={operations}
         t={t}
         disabled={profileDisabled}

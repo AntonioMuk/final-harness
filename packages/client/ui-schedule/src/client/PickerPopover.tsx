@@ -3,7 +3,7 @@ import { useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
-import { useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { useAnchoredPopup, useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './PickerPopover.module.css'
 
 /** Inputs of the picker shell. */
@@ -36,6 +36,11 @@ export interface PickerPopoverProps {
 export function PickerPopover({ open, anchorRef, anchorName, label, className, onClose, children }: PickerPopoverProps): ReactNode {
   const panelRef = useRef<HTMLDivElement>(null)
   useDismissOnOutsidePointer(anchorRef, open, onClose, panelRef)
+  useAnchoredPopup({
+    open, anchorRef, popupRef: panelRef,
+    placements: ['below-start', 'below-end', 'above-start', 'above-end'],
+    gap: 4, margin: 12,
+  })
   if (!open) return null
   return createPortal(
     <div

@@ -39,6 +39,10 @@ export { Input } from './Input.tsx'
 export { InlineEditor } from './InlineEditor.tsx'
 export { useRetryMenu, type MenuRetry } from './useRetryMenu.tsx'
 export { Menu, MenuItemButton } from './Menu.tsx'
+export {
+  computeAnchorPosition, placeAnchoredPopup, supportsAnchorPositioning, useAnchoredPopup,
+  type AnchorBox, type AnchorPlacement, type AnchorPosition, type AnchorPositionOptions, type AnchoredPopupOptions, type PopupSize,
+} from './anchor-fallback.ts'
 export { MenuSurface, MENU_TRANSITION_MS } from './MenuSurface.tsx'
 export type { MenuSurfaceProps } from './MenuSurface.tsx'
 export { MenuGroup, observeStickyMenuGroups } from './MenuGroup.tsx'

@@ -32,6 +32,23 @@ Switch the card to **Custom model API** for a relay, a company gateway, a self-h
 
 The Provider ID is permanent because requests, saved sessions, model defaults, and credential references use it. To rename a provider, add a new provider and delete the old one. The display name, base URL, protocol, credential, and models remain editable.
 
+### Use Ollama and OpenAI-compatible endpoints
+
+For a local Ollama server, switch to **Custom model API**, set **Provider type** to **Ollama (local)**, and keep or edit the prefilled **Server address** (`http://127.0.0.1`) and **Port** (`11434`). The form composes the base URL `http://<address>:<port>/v1` and declares the route with the OpenAI Chat Completions protocol. No API key is stored; start Ollama and pull a model first, for example `ollama pull qwen3:8b`, then select **Fetch available models** or add the model ID under **Models**.
+
+For an OpenAI-compatible relay, self-hosted gateway, or other OpenAI-style API, keep **Provider type** as **OpenAI-compatible API**, enter its base URL, API key, and the protocol it speaks, then fetch or declare its models. A model that implements only OpenAI Chat Completions uses that protocol; an OpenAI Responses endpoint uses **OpenAI Responses**. The resulting route is stored in the profile's `cordis.patch.yml` under `llm-pi-ai`:
+
+```yaml
+- id: llm-pi-ai
+  config:
+    providers:
+      ollama:
+        api: openai-completions
+        baseURL: http://127.0.0.1:11434/v1
+        models:
+          - id: qwen3:8b
+```
+
 ### Discover models
 
 Under **Models**, choose **Fetch available models** to ask the endpoint which models it serves. The request uses the base URL, protocol, and key currently in the form, or a saved provider's stored key, and the reply opens a searchable picker: models already in the list start ticked, so search, tick the models to add, untick the ones to remove, and choose **Update list**. Configured models the endpoint does not list stay. Nothing is stored until you save or create the provider.
@@ -143,7 +160,7 @@ A signed-in DeepSeek account lists its models from the account service, so the M
         maxTokens: 131072
 ```
 
-A model that needs a newer DeepSeek Harness fails with `CLIENT_UPGRADE_REQUIRED`, which names the version to install. The [account provider reference](../../../packages/llm/llm-deepseek-account/README.md) owns the listing, fallback, and gating rules.
+A model that needs a newer FinalHarness fails with `CLIENT_UPGRADE_REQUIRED`, which names the version to install. The [account provider reference](../../../packages/llm/llm-deepseek-account/README.md) owns the listing, fallback, and gating rules.
 
 ### Reasoning effort
 

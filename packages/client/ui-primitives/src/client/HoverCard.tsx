@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { writeClipboard } from './clipboard.ts'
 import { usePointerGrace } from './pointer-grace.ts'
 import { overlayTopMargin } from './overlay-top-margin.ts'
+import { computeAnchorPosition, supportsAnchorPositioning } from './anchor-fallback.ts'
 import { HoverCardGroupContext } from './HoverCardGroup.tsx'
 import css from './HoverCard.module.css'
 
@@ -24,6 +25,8 @@ interface CardPosition {
   maxWidth?: number
   maxHeight?: number
   bridge?: { left: number; top: number; width: number; height: number }
+  /** True when JS placement replaces the stylesheet's anchor insets. */
+  fallback?: boolean
 }
 
 /** The position of every compact card: one value, so placing it again renders nothing. */
@@ -213,7 +216,23 @@ export function HoverCard({
         return
       }
       if (compact) {
-        setPos(ANCHORED)
+        if (supportsAnchorPositioning()) {
+          setPos(ANCHORED)
+          return
+        }
+        const r = wrapper.getBoundingClientRect()
+        const width = cardRef.current?.offsetWidth ?? 244
+        const height = cardRef.current?.offsetHeight ?? 0
+        const placements = side === 'start'
+          ? ['left-start', 'below-start', 'above-start'] as const
+          : ['right-start', 'left-start', 'below-start', 'above-start'] as const
+        const placed = computeAnchorPosition(r, { width, height }, {
+          placements, gap: gap ?? ANCHOR_GAP, margin: VIEWPORT_MARGIN,
+        })
+        setPos({
+          left: placed.left, top: placed.top, fallback: true,
+          ...placed.maxHeight === undefined ? {} : { maxHeight: placed.maxHeight },
+        })
         return
       }
       const r = wrapper.getBoundingClientRect()
@@ -262,11 +281,11 @@ export function HoverCard({
     for (let ancestor = rootRef.current?.parentElement; ancestor != null; ancestor = ancestor.parentElement) {
       visibility.observe(ancestor, { attributes: true, attributeFilter: ['inert', 'hidden'] })
     }
-    const observer = !compact && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null
+    const observer = (!compact || !supportsAnchorPositioning()) && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null
     for (const element of [cardRef.current, rootRef.current, widthAnchorRef?.current]) {
       if (element !== null && element !== undefined) observer?.observe(element)
     }
-    if (!compact) {
+    if (!compact || !supportsAnchorPositioning()) {
       window.addEventListener('scroll', place, true)
       window.addEventListener('resize', place)
     }
@@ -276,7 +295,7 @@ export function HoverCard({
       window.removeEventListener('scroll', place, true)
       window.removeEventListener('resize', place)
     }
-  }, [open, compact, variant, widthAnchorRef, positioned, fitContent, dismissImmediately])
+  }, [open, compact, variant, widthAnchorRef, positioned, fitContent, side, gap, dismissImmediately])
 
   const copy = async (text: string): Promise<void> => {
     if (copied || copyingRef.current) return
@@ -317,6 +336,7 @@ export function HoverCard({
       data-closing={closing || undefined}
       style={{
         positionAnchor: compact ? anchorName : undefined,
+        ...compact && pos.fallback === true ? { right: 'auto', bottom: 'auto', margin: 0 } : {},
         left: pos.left, top: pos.top, width: pos.width, maxWidth: pos.maxWidth, maxHeight: pos.maxHeight,
         minHeight: copied && copyHeightRef.current !== null ? copyHeightRef.current : undefined,
         '--dsh-hover-preview-fade': `${PREVIEW_FADE_MS}ms`,

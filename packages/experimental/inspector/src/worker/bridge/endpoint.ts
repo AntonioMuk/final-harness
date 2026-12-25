@@ -164,7 +164,7 @@ export class InspectorEndpoint {
       },
       close: () => { socket.close(1008, 'invalid CDP request') },
     }
-    const target = { targetId: this.config.targetId, title: 'DeepSeek Harness Host' }
+    const target = { targetId: this.config.targetId, title: 'FinalHarness Host' }
     const session = new CdpSession(
       transport,
       target,
@@ -248,7 +248,7 @@ export class InspectorEndpoint {
     return {
       id: this.config.targetId,
       type: 'page',
-      title: 'DeepSeek Harness Host',
+      title: 'FinalHarness Host',
       description: 'Experimental cross-realm Inspector target',
       url: 'dsh://host',
       webSocketDebuggerUrl: this.cdpUrl(),

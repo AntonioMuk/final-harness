@@ -739,7 +739,9 @@
 .modelRow {
   display: grid;
   grid-column: 1 / -1;
-  grid-template-columns: subgrid;
+  /* Repeats the entry's tracks instead of subgrid so kernels without subgrid
+     support still place the fields and row actions on one line. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px 28px;
   align-items: center;
   gap: 6px;
 }
@@ -924,7 +926,8 @@
 .modelAdvanced {
   display: grid;
   grid-column: 1 / 3;
-  grid-template-columns: subgrid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 6px;
   row-gap: 16px;
   padding: 16px 0 6px;
 }

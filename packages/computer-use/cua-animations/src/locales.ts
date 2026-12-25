@@ -1,6 +1,6 @@
 /**
  * Localized copy for the Computer Use window border hint pill across the eight
- * baseline DeepSeek Harness locales.
+ * baseline FinalHarness locales.
  *
  * @module @deepseek-ai/dsh-cua-animations/locales
  */
@@ -26,51 +26,51 @@ export const DEFAULT_HINT_LOCALE: HintLocale = 'en'
 /** Complete hint copy catalog keyed by primary BCP 47 language subtag. */
 export const HINT_COPY: Readonly<Record<HintLocale, HintCopy>> = {
   en: {
-    automating: 'DeepSeek Harness is operating',
+    automating: 'FinalHarness is operating',
     automatingShort: 'Operating',
-    paused: 'DeepSeek Harness is paused',
+    paused: 'FinalHarness is paused',
     pausedShort: 'Paused',
   },
   zh: {
-    automating: 'DeepSeek Harness 正在操作',
+    automating: 'FinalHarness 正在操作',
     automatingShort: '操作中',
-    paused: 'DeepSeek Harness 已暂停',
+    paused: 'FinalHarness 已暂停',
     pausedShort: '已暂停',
   },
   ja: {
-    automating: 'DeepSeek Harness が操作中です',
+    automating: 'FinalHarness が操作中です',
     automatingShort: '操作中',
-    paused: 'DeepSeek Harness は一時停止中です',
+    paused: 'FinalHarness は一時停止中です',
     pausedShort: '一時停止中',
   },
   es: {
-    automating: 'DeepSeek Harness está operando',
+    automating: 'FinalHarness está operando',
     automatingShort: 'Operando',
-    paused: 'DeepSeek Harness está en pausa',
+    paused: 'FinalHarness está en pausa',
     pausedShort: 'En pausa',
   },
   fr: {
-    automating: 'DeepSeek Harness opère',
+    automating: 'FinalHarness opère',
     automatingShort: 'Opère',
-    paused: 'DeepSeek Harness est en pause',
+    paused: 'FinalHarness est en pause',
     pausedShort: 'En pause',
   },
   de: {
-    automating: 'DeepSeek Harness steuert',
+    automating: 'FinalHarness steuert',
     automatingShort: 'Steuert',
-    paused: 'DeepSeek Harness ist pausiert',
+    paused: 'FinalHarness ist pausiert',
     pausedShort: 'Pausiert',
   },
   ru: {
-    automating: 'DeepSeek Harness управляет',
+    automating: 'FinalHarness управляет',
     automatingShort: 'Управляет',
-    paused: 'DeepSeek Harness приостановлен',
+    paused: 'FinalHarness приостановлен',
     pausedShort: 'На паузе',
   },
   pt: {
-    automating: 'DeepSeek Harness está operando',
+    automating: 'FinalHarness está operando',
     automatingShort: 'Operando',
-    paused: 'DeepSeek Harness está pausado',
+    paused: 'FinalHarness está pausado',
     pausedShort: 'Pausado',
   },
 }

@@ -377,7 +377,7 @@ Review: flag decisions in infrastructure that branch on a business source or nam
 
 ### Reason
 
-An external system can change its fields, status values, or defaults without changing what DeepSeek Harness does. Translate these differences where the systems interact so domain code applies the same rules to every source.
+An external system can change its fields, status values, or defaults without changing what FinalHarness does. Translate these differences where the systems interact so domain code applies the same rules to every source.
 
 ### Example, bad
 

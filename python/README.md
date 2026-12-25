@@ -1,8 +1,8 @@
-# DeepSeek Harness Python SDK
+# FinalHarness Python SDK
 
 English | [中文](README.zh.md)
 
-Python packages for driving DeepSeek Harness as a subprocess. The client SDK communicates with the bundled runtime over newline-delimited JSON-RPC on stdio.
+Python packages for driving FinalHarness as a subprocess. The client SDK communicates with the bundled runtime over newline-delimited JSON-RPC on stdio.
 
 ## Packages
 

@@ -29,7 +29,7 @@ it.each([false, true])('captures the point in layout coordinates once with visua
   const viewport = Object.assign(new EventTarget(), { offsetLeft: 40, offsetTop: 60 })
   const subscribe = vi.spyOn(viewport, 'addEventListener')
   vi.stubGlobal('visualViewport', viewport)
-  vi.stubGlobal('CSS', { supports: (property: string) => visualOrigin && property === '-webkit-backdrop-filter' })
+  vi.stubGlobal('CSS', { supports: (property: string) => property === 'anchor-name' || property.startsWith('anchor-name') || (visualOrigin && property === '-webkit-backdrop-filter') })
   const props = { portal: true, contextual: true, anchor: null, onClose: vi.fn(),
     items: [{ id: 'copy', label: 'Copy' }] }
   const view = render(<Menu {...props} open anchorPoint={{ x: 200, y: 100 }} />)

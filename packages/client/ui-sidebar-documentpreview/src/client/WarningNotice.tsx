@@ -2,7 +2,7 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { Button, IconCloseOutlineRegular, IconWarningTriangleOutlineRegular, Tooltip, useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, IconCloseOutlineRegular, IconWarningTriangleOutlineRegular, Tooltip, useAnchoredPopup, useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import common from './TextPreview.module.css'
 import css from './WarningNotice.module.css'
 
@@ -40,6 +40,11 @@ export function WarningNotice({
   const id = useId()
   const anchorName = `--dsh-warning-notice-${id.replace(/[^\w-]/g, '')}`
   useDismissOnOutsidePointer(anchor, open, () => { setOpen(false) }, panel)
+  useAnchoredPopup({
+    open, anchorRef: anchor, popupRef: panel,
+    placements: ['below-start', 'below-end', 'above-start', 'above-end'],
+    gap: 8, margin: 12,
+  })
   const closeDetails = useCallback((): void => {
     setOpen(false)
     anchor.current?.querySelector('button')?.focus()

@@ -1,8 +1,10 @@
-# DeepSeek Harness
+# FinalHarness
 
 English | [中文](README.zh.md)
 
-DeepSeek Harness (`dsh`) is an open-source agent harness developed by [DeepSeek AI](https://deepseek.com).
+FinalHarness (`dsh`) is an open-source agent harness maintained by the FinalHarness project.
+
+> **Fork notice:** FinalHarness is a secondary development project based on [DeepSeekRuntime](https://github.com/deepseek-ai/deepseek-harness) (`dsh`, MIT licensed). This fork renames product-facing branding and extends model configuration; the upstream architecture and code remain the foundation of this repository.
 
 It is built on an **everything-is-a-plugin** architecture and powered by [Cordis](https://github.com/cordiverse/cordis), whose design is described in [_A Programming Paradigm for Spatiotemporal Composability_](https://arxiv.org/abs/2608.25512).
 
@@ -10,7 +12,7 @@ Documentation: [https://deepseek-harness.github.io/deepseek-harness/](https://de
 
 ## Developer preview
 
-DeepSeek Harness is in _developer preview_ and iterating rapidly. **THERE WILL BE COMPATIBILITY-BREAKING CHANGES.**
+FinalHarness is in _developer preview_ and iterating rapidly. **THERE WILL BE COMPATIBILITY-BREAKING CHANGES.**
 
 Review the [safety notice](SAFETY.md) before running the project.
 
@@ -44,7 +46,7 @@ pnpm dsh web
 
 - Submit feedback or bug reports through [GitHub Discussions](https://github.com/deepseek-ai/deepseek-harness/discussions).
 - Add the [`dsh-plugin`](https://github.com/topics/dsh-plugin) topic to your plugin repository for discoverability.
-- Join <a href="https://discord.gg/4MrtZUhpxg">DeepSeek Harness Discord community</a>.
+- Join <a href="https://discord.gg/4MrtZUhpxg">FinalHarness Discord community</a>.
 
 ## Contributing
 
@@ -61,9 +63,9 @@ For agents, follow [AGENTS.md](AGENTS.md).
 ## Citation
 
 ```bibtex
-@misc{deepseek-harness2026,
-  title={DeepSeek Harness: Everything is a Plugin},
-  author={DeepSeek-AI},
+@misc{finalharness2026,
+  title={FinalHarness: Everything is a Plugin},
+  author={FinalHarness},
   year={2026},
   publisher={GitHub},
   howpublished={\url{https://github.com/deepseek-ai/deepseek-harness}},

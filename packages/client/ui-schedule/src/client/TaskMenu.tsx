@@ -11,7 +11,7 @@ import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import {
-  IconCheckOutlineRegular, isMobileDevice, useDismissOnOutsidePointer,
+  IconCheckOutlineRegular, isMobileDevice, useAnchoredPopup, useDismissOnOutsidePointer,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './TaskMenu.module.css'
 
@@ -128,6 +128,13 @@ export function TaskMenu({ open, anchor, items = [], selectedId, onSelect, onClo
   const dismiss = useCallback(() => { closeRef.current() }, [])
 
   useDismissOnOutsidePointer(rootRef, open, dismiss, listRef)
+  useAnchoredPopup({
+    open: open && portal, anchorRef: rootRef, popupRef: listRef,
+    placements: align === 'end'
+      ? ['below-end', 'above-end', 'below-start', 'above-start']
+      : ['below-start', 'below-end', 'above-start', 'above-end'],
+    gap: 4, margin: 12,
+  })
 
   /* jscpd:ignore-start -- schedule-local copy of the shared ui-primitives Menu; the two owners change independently. */
   /**

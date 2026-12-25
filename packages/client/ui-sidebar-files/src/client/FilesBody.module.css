@@ -90,6 +90,16 @@
   }
 }
 
+/* `light-dark()` is unknown before Chromium 123; keep the l2 hairline there. */
+@supports not (color: light-dark(#fff, #000)) {
+  @media (width >= 768px) {
+    .push,
+    .overlay {
+      --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
+    }
+  }
+}
+
 /* Beside a preview in a row from FileNavigator `FILL_BELOW` on, the navigator
    is a raised card inset by the tree body's own 8px so its corners show, at a
    radius sized for a panel this narrow. The layer-1 background separates the

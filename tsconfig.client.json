@@ -73,14 +73,10 @@
     { "path": "./packages/experimental/client-ui-office-frame-forwarding/tsconfig.client.json" },
     { "path": "./apps/desktop/tsconfig.client.json" },
     { "path": "./packages/util/atomic-write" },
-    { "path": "./packages/experimental/client-ui-voice-input" },
-    { "path": "./packages/experimental/client-ui-read-aloud" },
     { "path": "./packages/experimental/client-ui-claude-code-mods" },
 
     { "path": "./packages/client/ui-sidebar-terminal" },
     { "path": "./packages/api/terminal-controller/tsconfig.client.json" },
-    { "path": "./packages/client/ui-settings-account/tsconfig.client.json" },
-    { "path": "./packages/client/ui-account-notifications" },
     // Shared leaf: Client boot code type-imports ./types; the HTTP service and
     // webserver/* events stay in the Host leaf.
     { "path": "./packages/host/webserver/tsconfig.client.json" },
@@ -171,10 +167,8 @@
     { "path": "./packages/experimental/timeline/tsconfig.client.json" },
     { "path": "./packages/client/ui-settings-session-log" },
     { "path": "./packages/client/ui-settings-subagent" },
-    { "path": "./packages/client/ui-settings-web-search" },
     { "path": "./packages/client/ui-user-questions/tsconfig.client.json" },
     { "path": "./packages/client/ui-trajectory/tsconfig.client.json" },
-    { "path": "./packages/account/deepseek-chat-import/tsconfig.client.json" },
     { "path": "./packages/experimental/session-auto-resume/tsconfig.client.json" },
     { "path": "./packages/session-query/session-log-export/tsconfig.client.json" },
     { "path": "./packages/client/ui-open-in-app" },

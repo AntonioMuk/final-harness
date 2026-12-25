@@ -4,7 +4,7 @@
  * in a toast and offer catalog retries inside the menu.
  * @see [Model and effort](../../README.md#model-and-effort)
  */
-import { MenuGroup, MenuSurface, observeStickyMenuGroups } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { MenuGroup, MenuSurface, observeStickyMenuGroups, useAnchoredPopup } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
   type ChangeEvent, type CSSProperties, type KeyboardEvent, type FocusEvent,
@@ -90,6 +90,11 @@ export function ModelSelect(
   const anchorStyle: CSSProperties & Record<'--dsh-model-anchor', string> = {
     '--dsh-model-anchor': `--dsh-model-${id.replace(/[^\w-]/g, '')}`,
   }
+  useAnchoredPopup({
+    open, anchorRef: triggerRef, popupRef: menuRef,
+    placements: ['above-end', 'above-start', 'below-end', 'below-start'],
+    gap: 8, margin: 12,
+  })
 
   const accountProviderName = t('provider.account')
   const groups = useMemo(() => pickerGroups(state.groups, accountProviderName).map(group => ({

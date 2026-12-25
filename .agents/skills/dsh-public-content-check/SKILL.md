@@ -5,7 +5,7 @@ description: Use when a deepseek-harness change affects how user data is collect
 
 # Checking public content
 
-This repository, its history, and the packages built from it are public. People who use DeepSeek Harness, write plugins for it, or evaluate it read that content without the discussion that produced it, and they act on it: whether to enable a setting, which model to expect, which plugin to install. This skill checks that what they read is accurate and that a change publishes nothing it was not meant to. **REQUIRED BACKGROUND:** [dsh-prose-standard](../dsh-prose-standard/SKILL.md) owns the complete-proposition rule this skill applies. It is guidance, not a script.
+This repository, its history, and the packages built from it are public. People who use FinalHarness, write plugins for it, or evaluate it read that content without the discussion that produced it, and they act on it: whether to enable a setting, which model to expect, which plugin to install. This skill checks that what they read is accurate and that a change publishes nothing it was not meant to. **REQUIRED BACKGROUND:** [dsh-prose-standard](../dsh-prose-standard/SKILL.md) owns the complete-proposition rule this skill applies. It is guidance, not a script.
 
 ## Principles
 

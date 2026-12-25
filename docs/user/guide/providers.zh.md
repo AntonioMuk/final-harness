@@ -32,6 +32,23 @@
 
 Provider ID 是永久的，因为请求、已保存会话、模型默认值和凭据引用都会使用它。如需重命名提供商，请添加新提供商并删除旧提供商。显示名称、基础 URL、协议、凭据和模型仍可编辑。
 
+### 使用 Ollama 与 OpenAI 兼容端点
+
+使用本地 Ollama 服务时，切换到**自定义模型 API**，将**接入类型**设为 **Ollama 本地模型**，保留或修改预填的**服务地址**（`http://127.0.0.1`）和**端口**（`11434`）。表单会自动拼出基础 URL `http://<address>:<port>/v1`，并以 OpenAI Chat Completions 协议声明该路由。无需保存 API 密钥；请先启动 Ollama 并拉取模型，例如 `ollama pull qwen3:8b`，然后选择**获取可用模型**或在**模型**中添加模型 ID。
+
+使用兼容 OpenAI 的中转站、自建网关或其他 OpenAI 风格 API 时，保持**接入类型**为 **OpenAI 兼容 API**，填写基础 URL、API 密钥和实际协议，再获取或声明模型。仅实现 OpenAI Chat Completions 的模型使用该协议；OpenAI Responses 端点则选择 **OpenAI Responses**。生成的提供商写入当前 profile 的 `cordis.patch.yml` 的 `llm-pi-ai` 配置中：
+
+```yaml
+- id: llm-pi-ai
+  config:
+    providers:
+      ollama:
+        api: openai-completions
+        baseURL: http://127.0.0.1:11434/v1
+        models:
+          - id: qwen3:8b
+```
+
 ### 探测模型
 
 在**模型**一节中选择**获取可用模型**，即可询问端点它提供哪些模型。请求使用表单当前的 API 地址、协议和密钥，已保存的提供商则用已存储的密钥；响应会打开一个可搜索的选择框，列表中已有的模型默认勾选，搜索后勾选要添加的模型、取消勾选要移除的模型，再点**更新列表**。端点未列出的已配置模型保持不变。保存或创建提供商之前不会存储任何内容。
@@ -144,7 +161,7 @@ Pi-ai 的 `input` 接受 `text` 和 `image`，且只作用于该模型。显式�
         maxTokens: 131072
 ```
 
-需要更新版 DeepSeek Harness 的模型会以 `CLIENT_UPGRADE_REQUIRED` 失败，并写明需要安装的版本。列表、兜底和门控规则见[账号提供方参考](../../../packages/llm/llm-deepseek-account/README.zh.md)。
+需要更新版 FinalHarness 的模型会以 `CLIENT_UPGRADE_REQUIRED` 失败，并写明需要安装的版本。列表、兜底和门控规则见[账号提供方参考](../../../packages/llm/llm-deepseek-account/README.zh.md)。
 
 ### 推理等级
 

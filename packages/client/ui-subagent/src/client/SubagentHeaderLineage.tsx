@@ -1,7 +1,7 @@
 /** Breadcrumb switcher for subagent Sessions: the current title opens its siblings' tree. */
 import { useCallback, useMemo, useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { MenuSurface, useAnchoredPopup } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { GlobalStandardProps, InjectFace, PropsLocale, PropsRuntime, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { NS } from './locales.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -84,6 +84,11 @@ function Switcher({
   const currentEntry = catalog.entries.find(entry => entry.id === currentSessionId)
   const title = currentEntry !== undefined ? currentEntry.label || entryName(currentEntry) : displayTitle
   const shown = open !== 'closed'
+  useAnchoredPopup({
+    open: shown, anchorRef: triggerRef, popupRef: menuRef,
+    placements: ['below-start', 'below-end', 'above-start', 'above-end'],
+    gap: 5, margin: 16,
+  })
 
   const cancelHover = useCallback((): void => {
     clearTimeout(hoverTimer.current)

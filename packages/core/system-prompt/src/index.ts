@@ -317,7 +317,7 @@ function compareToolNames(a: ToolSchema, b: ToolSchema): number {
 /** Plugin config: the deployment-authored fragment of the system prompt (see {@link Config.personaPrefix} for its contract). */
 export interface Config {
   /**
-   * Include the fixed DeepSeek Harness identity before the deployment persona (default true). Each assembly reads the
+   * Include the fixed FinalHarness identity before the deployment persona (default true). Each assembly reads the
    * current value, as for {@link Config.personaPrefix}: a Session that received the identity is told that it no longer
    * applies once the value turns false.
    */
@@ -537,7 +537,7 @@ export class SystemPrompt extends Service {
     this.section({
       name: 'harness:identity',
       order: this.getSectionOrder('HARNESS_IDENTITY'),
-      text: () => config.includeHarnessIdentity.get() ? 'You are an AI agent powered by DeepSeek Harness.' : '',
+      text: () => config.includeHarnessIdentity.get() ? 'You are an AI agent powered by FinalHarness.' : '',
     })
     this.section({
       name: PERSONA_PREFIX_SECTION,

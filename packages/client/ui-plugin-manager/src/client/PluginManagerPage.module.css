@@ -841,6 +841,7 @@
 
 .packageError {
   flex-basis: 100%;
+  background: var(--dsw-alias-interactive-bg-hover-danger);
   background: light-dark(var(--dsw-alias-interactive-bg-hover-danger), color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent));
 }
 

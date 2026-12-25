@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FocusEvent, type PointerEvent } from 'react'
 import {
   Button, IconWarningOutlineRegular, MenuSurface, Tag,
-  isBehindModal, observeComposition, useDismissOnOutsidePointer, usePointerGrace,
+  isBehindModal, observeComposition, useAnchoredPopup, useDismissOnOutsidePointer, usePointerGrace,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ApprovalCardInput } from './contract/slots.ts'
@@ -24,6 +24,11 @@ export function ApprovalWarning({ warning, Portal }: {
   const titleId = useId()
   const anchorName = `--dsh-approval-warning-${id.replace(/[^\w-]/g, '')}`
   useDismissOnOutsidePointer(anchor, open, setOpen, panel)
+  useAnchoredPopup({
+    open, anchorRef: anchor, popupRef: panel,
+    placements: ['above-end', 'below-end', 'above-start', 'below-start'],
+    gap: 8, margin: 12,
+  })
   const { arm: armClose, cancel: cancelClose } = usePointerGrace(() => {
     if (anchor.current?.matches(':focus-visible')
       || (panel.current?.contains(document.activeElement) && document.activeElement?.matches(':focus-visible'))) return

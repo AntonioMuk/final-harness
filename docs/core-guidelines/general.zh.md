@@ -377,7 +377,7 @@ ctx.effect(() => ctx.session.registerPublisher(publisherA))
 
 ### 原因
 
-外部系统可以更改字段、状态值或默认值，而不改变 DeepSeek Harness 的行为。在系统交互处处理这些差异，领域代码就能对所有来源应用同一套规则。
+外部系统可以更改字段、状态值或默认值，而不改变 FinalHarness 的行为。在系统交互处处理这些差异，领域代码就能对所有来源应用同一套规则。
 
 ### 反例
 
