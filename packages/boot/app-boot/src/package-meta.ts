@@ -1,6 +1,7 @@
 /** Read plugin display text and icons through exported resources without evaluating plugin code. */
 
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, extname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ModuleLoader } from '@deepseek-ai/cordis-plugin-loader'
@@ -64,15 +65,20 @@ function assertPackageOwned(file: string, name: string): void {
 }
 
 /**
- * Resolve a plugin resource through the active Node ESM resolver without evaluating it.
+ * Resolve a plugin resource without evaluating it, through the active Node ESM resolver when its
+ * internal loader is reachable and Node's native package resolution otherwise.
  * @param specifier - plugin module or exported resource specifier.
  * @param parentURL - owning module-resolution base.
  * @returns the local filesystem path selected by Node and the active profile.
- * @throws when the resolver is unavailable or the resource cannot resolve to a local file.
+ * @throws when the resource cannot resolve to a local file.
  */
 export function resolvePluginResource(specifier: string, parentURL: string): string {
   const loader = ModuleLoader.fromInternal()
-  if (loader === undefined) throw new Error('Plugin metadata requires the Node module resolver')
+  if (loader === undefined) {
+    // Node 16 / Electron 22 and embedded hosts without the internal loader use native resolution
+    // over the profile's materialized links.
+    return createRequire(parentURL).resolve(specifier)
+  }
   const result = loader.version === 'v2'
     ? loader.resolveSync(parentURL, { specifier, attributes: {} })
     : loader.resolveSync(specifier, parentURL, {})

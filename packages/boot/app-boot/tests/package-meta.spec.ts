@@ -470,9 +470,10 @@ describe('plugin locale display metadata', () => {
     expect(readPluginMeta('localized', parentURL)?.error).toContain('Invalid "exports" target')
   })
 
-  it('reports an unavailable Node resolver without changing plugin state', () => {
+  it('falls back to native package resolution without the internal Node loader', () => {
+    dictionary('en', { meta: { title: 'Native fallback' } })
     vi.spyOn(ModuleLoader, 'fromInternal').mockReturnValue(undefined)
-    expect(readPluginMeta('localized', parentURL)?.error).toContain('requires the Node module resolver')
+    expect(readPluginMeta('localized', parentURL)).toEqual({ title: { en: 'Native fallback' } })
   })
 
   it.each(['v1', 'v2'] as const)('uses the %s Node resolver argument order', (version) => {

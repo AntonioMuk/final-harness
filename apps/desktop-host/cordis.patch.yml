@@ -1,3 +1,6 @@
+- id: session-persistence-jsonl
+  config:
+    root: !!js "dshHomePath(typeof process.getBuiltinModule('node:zlib').zstdCompress === 'function' ? 'sessions' : 'sessions-none')"
 - insert:
     - id: remote-config
       name: '@deepseek-ai/dsh-remote-config'
