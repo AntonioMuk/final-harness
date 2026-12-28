@@ -213,8 +213,6 @@ describe('web e2e: Search API web search', () => {
         query, count: WEB_SEARCH_MAX_RESULTS, need_content: false, ori_question: Array.from(PROMPT).slice(0, 128).join(''),
       })
     }
-    expect(sessionEvents.filter(event => event.type === 'web/deepseek-search-llm-request')).toEqual([])
-
     const searchCall = sessionEvents.find(
       (event): event is Extract<SessionEvent, { type: 'tool/call' }> =>
         event.type === 'tool/call' && event.data.name === 'web_search',
