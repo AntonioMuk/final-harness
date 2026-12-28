@@ -395,7 +395,7 @@ export const zh: { [Key in keyof typeof en]: string } = {
   settingsPathUnresolvable: '无法解析设置路径',
   create: '创建提供商',
   creating: '创建中\u2026',
-  welcomeTitle: '预览版说明',
+  welcomeTitle: '启示版说明',
   welcomeBody: 'FinalHarness 目前的 0.2 版本仍处于预览阶段，还有许多地方需要持续改进和打磨，希望听取广大开发者和用户的反馈建议。现在，新的桌面端面向广泛用户，开发者相关的进阶功能可在配置中开启使用。预计 FinalHarness 的产品功能以及插件 API 都会继续快速迭代、持续演化，并逐渐趋于稳定。\n\n我们期待与全球用户和开发者一起，在开源、可复用、可组合的基础设施之上，共同探索智能上限。欢迎大家用 FinalHarness 将想法变成现实，与社区一起丰富插件生态。',
   welcomeContinue: '继续',
   welcomeError: '暂时无法保存确认状态，请重试。',

@@ -12,7 +12,7 @@ import { connectFreshWorkspace, expandOwningTurnProcess, newEnglishPage, writeCo
 const SUMMARY = `Next paragraph: ${'inspect the loaded context and pending tools '.repeat(8).trim()}`
 const DELTAS = ['First paragraph', `\nDetails\n\n\n${SUMMARY}`, '\nMore detail', '\n\nExpanded update']
 const UI_EXPECTED = fileURLToPath(new URL('./expected/reasoning-preview/running.expected.md', import.meta.url))
-/** Computed mask of the animated whale: the ui-chat package asset URL, whose `@` is percent-encoded. */
+/** Computed mask of the animated brand glyph: the ui-chat package asset URL, whose `@` is percent-encoded. */
 const WHALE_MASK = /^url\("([^"]*\/plugins\/@deepseek-ai\/dsh-client-ui-chat\/assets\/running-whale%402x-[0-9a-f]{12}\.png)"\)$/
 
 class PausedReasoningAdapter extends LlmAdapter {
@@ -97,15 +97,15 @@ it.each(['plain', 'signature'])('shows completed paragraph first lines with a ri
           try {
             const style = getComputedStyle(path)
             return {
-              stroke: style.stroke.toLowerCase() === 'currentcolor' ? style.color : style.stroke,
+              fill: style.fill.toLowerCase() === 'currentcolor' ? style.color : style.fill,
               canvas: getComputedStyle(probe).color,
               length: (path as SVGPathElement).getTotalLength(),
             }
           } finally { probe.remove() }
         })
-        expect(colors.stroke).not.toBe('none')
-        expect(colors.stroke).not.toBe('transparent')
-        expect(colors.stroke).not.toBe(colors.canvas)
+        expect(colors.fill).not.toBe('none')
+        expect(colors.fill).not.toBe('transparent')
+        expect(colors.fill).not.toBe(colors.canvas)
         expect(colors.length).toBeGreaterThan(0)
       }
       try {
@@ -114,7 +114,7 @@ it.each(['plain', 'signature'])('shows completed paragraph first lines with a ri
         expect(await animatedWhale.evaluate(element => getComputedStyle(element).maskMode)).toBe('alpha')
         const imageSize = await animatedWhale.evaluate(async (element, mask) => {
           const source = getComputedStyle(element).maskImage.match(new RegExp(mask))?.[1]
-          if (source === undefined) throw new Error('Running whale mask must use the ui-chat package asset URL')
+          if (source === undefined) throw new Error('Running brand-glyph mask must use the ui-chat package asset URL')
           const image = new Image()
           image.src = source
           await image.decode()

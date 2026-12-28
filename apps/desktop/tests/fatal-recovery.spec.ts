@@ -32,7 +32,7 @@ async function shown(operations: { show: ReturnType<typeof vi.fn> }): Promise<vo
   await vi.waitFor(() => { expect(operations.show).toHaveBeenCalled() })
 }
 
-const REPORT_PATH = 'C:\\Users\\someone\\AppData\\Roaming\\DeepSeek Harness\\logs\\crash-2026-09-22T10-30-00-000Z-host.log'
+const REPORT_PATH = 'C:\\Users\\someone\\AppData\\Roaming\\Final Harness\\logs\\crash-2026-09-22T10-30-00-000Z-host.log'
 
 afterEach(() => { vi.restoreAllMocks() })
 
@@ -582,7 +582,7 @@ it('falls back to the format reason for an entry with neither a name nor a posit
 })
 
 it('drops the executable and forwarded arguments from relaunch arguments', () => {
-  const launched = ['/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness', '--updated']
+  const launched = ['/Applications/Final Harness.app/Contents/MacOS/Final Harness', '--updated']
   expect(relaunchArguments(launched)).toEqual(['--updated'])
   expect(relaunchArguments([launched[0]!])).toEqual([])
 })

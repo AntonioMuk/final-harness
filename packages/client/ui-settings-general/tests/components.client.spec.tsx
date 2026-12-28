@@ -9,7 +9,7 @@ import { allowAllAccess, bindSnapshotSelector, RemoteError } from '@deepseek-ai/
 import type { GeneralSectionComponentProps } from '../src/client/GeneralSection.tsx'
 import { GeneralSection } from '../src/client/GeneralSection.tsx'
 import {
-  GeneralGroup, DisplayGroup, InteractionGroup, NotificationsGroup, DataGroup, UpdatesGroup,
+  GeneralGroup, DisplayGroup, InteractionGroup, NotificationsGroup, UpdatesGroup,
 } from '../src/client/GeneralGroup.tsx'
 import { CloseLabel, HeaderContent, TriggerContent } from '../src/client/chrome.tsx'
 import type { TriggerContentProps } from '../src/client/chrome.tsx'
@@ -137,7 +137,6 @@ describe('General group bodies', () => {
     [DisplayGroup, 'settings.general.group.display.item'],
     [InteractionGroup, 'settings.general.group.interaction.item'],
     [NotificationsGroup, 'settings.general.group.notifications.item'],
-    [DataGroup, 'settings.general.group.data.item'],
     [UpdatesGroup, 'settings.general.group.updates.item'],
   ] as const)('renders the declared child slot for %s', (Group, slotName) => {
     const renderSlot = vi.fn(() => 'Preference content')

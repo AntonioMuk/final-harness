@@ -76,8 +76,6 @@ Provider ID 是永久的，因为请求、已保存会话、模型默认值和�
 
 会话标题、时间线报告以及使用**所选模型**的翻译默认使用辅助模型。内容可能会发送到其他提供商并在该处计费，时间线报告还会发送对话历史。自动审查默认使用主模型。更换审查模型后，新模型将决定是否允许工具以完全访问权限运行。
 
-**会话日志上传。** 即使对话使用本地或第三方模型，生成标题的请求也可能发给 DeepSeek。**设置 → 通用设置 → 数据管理 → 在使用官方模型 API 时上传 Session Log** 默认开启。开启时，携带活跃会话 ID 且符合上传条件的 DeepSeek 请求除了任务输入，还可能包含待上传的会话事件和环境信息。这适用于标题、时间线报告和自动审查。模型翻译请求不携带会话 ID。关闭此开关后，额外的日志上传会停止，各项任务仍会向所选提供商发送自身的输入。
-
 ## 进阶配置
 
 自动生成的[插件配置目录](../../config-catalog.zh.md)列出每个插件的所有受支持字段与默认值；[`dsh-llm-pi-ai`](../../config-catalog.zh.md#deepseek-aidsh-llm-pi-ai) 就是本页所配置的那个提供商段落。[`dsh-llm-pi-ai`](../../../packages/llm/llm-pi-ai/README.zh.md) 和 [`dsh-llm-deepseek`](../../../packages/llm/llm-deepseek/README.zh.md) 参考文档负责直接 `cordis.patch.yml` 配置、目录解析、推理控制、凭据与适配器错误。
@@ -161,7 +159,7 @@ Pi-ai 的 `input` 接受 `text` 和 `image`，且只作用于该模型。显式�
         maxTokens: 131072
 ```
 
-需要更新版 FinalHarness 的模型会以 `CLIENT_UPGRADE_REQUIRED` 失败，并写明需要安装的版本。列表、兜底和门控规则见[账号提供方参考](../../../packages/llm/llm-deepseek-account/README.zh.md)。
+需要更新版 FinalHarness 的模型会以 `CLIENT_UPGRADE_REQUIRED` 失败，并写明需要安装的版本。列表、兜底和门控规则见[账号提供方参考](../../../packages/llm/llm-deepseek-account/README.md)。
 
 ### 推理等级
 

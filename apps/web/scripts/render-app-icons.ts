@@ -4,13 +4,13 @@
  *
  * This script rasterizes the official application tile
  * (`apps/desktop/resources/icon.svg`) into the committed PNGs under `public/`.
- * The bare favicon has no background, and its edge-to-edge fins can be cropped
+ * The bare favicon has no background, and its edge-to-edge artwork can be cropped
  * by a launcher mask. The tile's drop shadow belongs to a desktop window, so
  * every install variant crops it. The generic 192px and 512px icons have
  * transparent rounded corners matching the macOS tile. Safari prefers the
  * linked Apple touch icon, which stays square for system masking. The maskable
- * variant scales the whale inside the platform's safe zone while retaining
- * the tile's own gradient to the edges, so no platform mask meets a seam.
+ * variant scales the brand glyph inside the platform's safe zone while retaining
+ * the tile to the edges, so no platform mask meets a seam.
  *
  * The committed PNGs are the output; rerun
  * `pnpm --filter @deepseek-ai/dsh-web-frontend run render:app-icons` after the
@@ -67,7 +67,7 @@ const SOURCE_DEFINITIONS = /<defs(?:\s[^>]*)?>/u
 /** The tile group's drop shadow; stripped because a launcher icon has no window around it. */
 const TILE_SHADOW_GROUP = '<g filter="url(#filter0_d_1637_371)">'
 
-/** The whale group inside the tile; the only element a maskable icon scales. */
+/** The brand-glyph group inside the tile; the only element a maskable icon scales. */
 const TILE_ARTWORK_GROUP = '<g filter="url(#filter1_ddi_1637_371)">'
 
 /** One committed install icon: the manifest or link member it serves and its edge in pixels. */
@@ -139,9 +139,9 @@ export function roundedDocument(source: string): string {
 }
 
 /**
- * Rewrite the tile source into a maskable icon. The tile keeps its own gradient
- * and extent, so the icon's border is the real tile rather than an extension;
- * only the whale scales into the safe zone a platform mask may crop.
+ * Rewrite the tile source into a maskable icon. The tile keeps its own extent,
+ * so the icon's border is the real tile rather than an extension; only the brand
+ * glyph scales into the safe zone a platform mask may crop.
  * @param source - complete `icon.svg` document.
  * @returns an SVG document whose artwork survives a circular mask whole.
  */

@@ -90,9 +90,9 @@ export interface HeroShellProps {
 }
 
 /**
- * The hero fish (34px wide), static at rest and on hover. Decorative — hidden
+ * The hero brand mark (34px wide), static at rest and on hover. Decorative — hidden
  * from the accessibility tree.
- * @returns the fish svg element.
+ * @returns the brand-mark svg element.
  */
 function HeroFish() {
   return (

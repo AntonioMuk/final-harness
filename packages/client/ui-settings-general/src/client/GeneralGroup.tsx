@@ -24,11 +24,6 @@ export function NotificationsGroup({ renderSlot }: GroupProps<'settings.general.
   return renderSlot('settings.general.group.notifications.item', {})
 }
 
-/** @param props - authorized data renderer. @returns the data preferences. */
-export function DataGroup({ renderSlot }: GroupProps<'settings.general.group.data.item'>) {
-  return renderSlot('settings.general.group.data.item', {})
-}
-
 /** @param props - authorized updates renderer. @returns release and update preferences. */
 export function UpdatesGroup({ renderSlot }: GroupProps<'settings.general.group.updates.item'>) {
   return renderSlot('settings.general.group.updates.item', {})

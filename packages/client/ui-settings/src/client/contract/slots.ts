@@ -104,8 +104,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     'settings.general.group.interaction.item': { kind: 'list'; scope: 'root'; owner: SettingsGeneralItemOwnerProps }
     /** Notification preferences contributed by available providers. */
     'settings.general.group.notifications.item': { kind: 'list'; scope: 'root'; owner: SettingsGeneralItemOwnerProps }
-    /** Data and Session-log preferences. */
-    'settings.general.group.data.item': { kind: 'list'; scope: 'root'; owner: SettingsGeneralItemOwnerProps }
     /** Release and update information. */
     'settings.general.group.updates.item': { kind: 'list'; scope: 'root'; owner: SettingsGeneralItemOwnerProps }
     /**
@@ -122,7 +120,6 @@ export type SettingsGeneralGroupItemSlot =
   | 'settings.general.group.display.item'
   | 'settings.general.group.interaction.item'
   | 'settings.general.group.notifications.item'
-  | 'settings.general.group.data.item'
   | 'settings.general.group.updates.item'
 
 /** A group receives no owner data; labels and ordering live on its registration. */

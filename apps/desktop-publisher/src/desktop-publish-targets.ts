@@ -20,9 +20,9 @@ export const desktopPublishTargetSchema = z.enum(['mac-arm64', 'mac-x64', 'win-x
  * @returns Versioned payload basename.
  */
 export function desktopUpdatePayloadFilename(version: string, target: keyof typeof desktopPackageWorkflows): string {
-  if (target === 'linux-x64') return `deepseek-harness-${version}-linux-x86_64.AppImage`
+  if (target === 'linux-x64') return `final-harness-${version}-linux-x86_64.AppImage`
   const suffix = `${target}.${target.startsWith('win-') ? 'exe' : 'zip'}`
-  return `deepseek-harness-${version}-${suffix}`
+  return `final-harness-${version}-${suffix}`
 }
 
 /**
@@ -31,7 +31,7 @@ export function desktopUpdatePayloadFilename(version: string, target: keyof type
  * @returns Versioned installer for the fixed website download.
  */
 export function desktopInstallerFilename(version: string, target: keyof typeof desktopPackageWorkflows): string {
-  if (target === 'mac-arm64' || target === 'mac-x64') return `deepseek-harness-${version}-${target}.dmg`
+  if (target === 'mac-arm64' || target === 'mac-x64') return `final-harness-${version}-${target}.dmg`
   return desktopUpdatePayloadFilename(version, target)
 }
 

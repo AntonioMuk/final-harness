@@ -5,69 +5,69 @@
 /:
   en: 0d36989eb614345d
   zh: a0a1a18c07621393
-/finalharness-desktop:
-  en: c7d6d6c20a5bdb8a
-  zh: d191324542021aea
-/finalharness-desktop/summary:
+/final-harness-desktop:
+  en: 129c3d0b4d06c647
+  zh: f31b8f3349c3835d
+/final-harness-desktop/summary:
   en: 7bc8bf30de693222
   zh: e85993d8852b6cab
-/finalharness-desktop/table-of-contents:
+/final-harness-desktop/table-of-contents:
   en: 127ea90553cb6af7
   zh: 7b1c5aec8558c684
-/finalharness-desktop/application-overview:
-  en: 6845f37f0c18926b
-  zh: 90ac513a1f0d7cbd
-/finalharness-desktop/terminal-command:
+/final-harness-desktop/application-overview:
+  en: db5484139866cf7d
+  zh: 1e7e8df4f8621628
+/final-harness-desktop/terminal-command:
   en: 943c67fe4d2d842f
   zh: 2617294e74e74b31
-/finalharness-desktop/closing-the-window-and-quitting:
-  en: cbafc4b8ab097cd3
-  zh: f277890be269504d
-/finalharness-desktop/key-technical-decisions:
-  en: c4352414bfb711ae
-  zh: 7ecdc0cf2a308505
-/finalharness-desktop/key-technical-decisions/bundled-workspace-dependencies:
+/final-harness-desktop/closing-the-window-and-quitting:
+  en: 38592e145ce0122b
+  zh: 84bdf2ecd3479cde
+/final-harness-desktop/key-technical-decisions:
+  en: 74b0b54e4726a1ba
+  zh: 090351f8bda0d9b9
+/final-harness-desktop/key-technical-decisions/bundled-workspace-dependencies:
   en: 001f891511417ea7
   zh: 95b921b394d9ce8c
-/finalharness-desktop/bundled-command-runtime:
+/final-harness-desktop/bundled-command-runtime:
   en: 372297005b57a08b
   zh: 074a635ac17e4362
-/finalharness-desktop/installation-ownership:
+/final-harness-desktop/installation-ownership:
   en: ff578720a3edc420
   zh: 746334c7273f1ca4
-/finalharness-desktop/installation-ownership/runtime-and-plugin-activation:
+/final-harness-desktop/installation-ownership/runtime-and-plugin-activation:
   en: 2ae11fbbe9c7eaf9
   zh: 318764bd9a392dde
-/finalharness-desktop/installation-ownership/host-environment:
+/final-harness-desktop/installation-ownership/host-environment:
   en: 98cf848762482d48
   zh: 74f9100a39ec8c2f
-/finalharness-desktop/develop:
+/final-harness-desktop/develop:
   en: 720ad010893dfefd
   zh: 6fe75b879d35d4d1
-/finalharness-desktop/package:
+/final-harness-desktop/package:
   en: 7200a35dbed997c3
   zh: 511d6961530757f1
-/finalharness-desktop/windows-installer-interface:
+/final-harness-desktop/windows-installer-interface:
   en: 459dd88a14ac4775
   zh: 43d3827a0ce37cb4
-/finalharness-desktop/updates:
+/final-harness-desktop/updates:
   en: 717976b1ae6762a6
   zh: 86431f6fa886c694
-/finalharness-desktop/updates/local-desktop-settings:
+/final-harness-desktop/updates/local-desktop-settings:
   en: e1124456ea3b7df4
   zh: 91e5d43e0a6664f0
-/finalharness-desktop/updates/mandatory-update-policy:
+/final-harness-desktop/updates/mandatory-update-policy:
   en: 27992faa0c2fc30b
   zh: d0fcf60a3c776553
-/finalharness-desktop/updates/local-updater-qualification:
+/final-harness-desktop/updates/local-updater-qualification:
   en: 25e4e6ad1bcb0b70
   zh: dbf7901f6f927183
-/finalharness-desktop/low-level-development-overrides:
+/final-harness-desktop/low-level-development-overrides:
   en: 473fdc591fd3d9ae
   zh: a831b084e903232a
-/finalharness-desktop/known-limitations:
+/final-harness-desktop/known-limitations:
   en: 547a612d2b005799
   zh: ce194d619cfc8f56
-/finalharness-desktop/dev-note:
+/final-harness-desktop/dev-note:
   en: 8e26b460ba31f21b
   zh: fbcd0307b3867125
