@@ -123,8 +123,8 @@ export interface SpawnedJobProcess {
   pid: number
   /** Process handle closed by waitForProcessExit. */
   process: NativePtr
-  /** Job handle closed by the lifecycle owner. */
-  job: NativePtr
+  /** Job handle closed by the lifecycle owner; null when Windows 7 cannot nest the inherited Job. */
+  job: NativePtr | null
 }
 
 interface PipePair {
@@ -358,6 +358,25 @@ function createKillOnCloseJob(api: Win32ProcessBindings): NativePtr {
   return job
 }
 
+function processInAnyJob(api: Win32ProcessBindings, process?: NativePtr): boolean {
+  const slot = allocUint32()
+  try {
+    const target = process ?? api.getCurrentProcess()
+    if (api.isProcessInJob(target, null, slot) === 0) throwLastError(api, 'IsProcessInJob')
+    return decodeUint32(slot) !== 0
+  } finally {
+    requireKoffi().free(slot)
+  }
+}
+
+/** Windows 8 introduced nested Jobs; Windows 7 rejects assigning a Job member to a second Job. */
+function supportsNestedJobs(api: Win32ProcessBindings): boolean {
+  const version = api.getVersion()
+  const major = version & 0xff
+  const minor = (version >>> 8) & 0xff
+  return major > 6 || (major === 6 && minor >= 2)
+}
+
 interface ProcessStandardHandles {
   stdin: NativePtr
   stdout: NativePtr
@@ -417,7 +436,8 @@ function spawnJobProcess(
   options: ProcessSpawnOptions,
   resolveStdio: () => ProcessStandardHandles,
   createName: 'CreateProcessAsUserW' | 'CreateProcessW',
-  create: (startupInfo: NativePtr, processInfo: NativePtr) => number,
+  baseCreationFlags: number,
+  create: (startupInfo: NativePtr, processInfo: NativePtr, creationFlags: number) => number,
 ): SpawnedJobProcess {
   const job = createKillOnCloseJob(api)
   const enabled: NativePtr[] = []
@@ -427,6 +447,7 @@ function spawnJobProcess(
   let created = 0
   let createFailureCode = 0
   try {
+    const inheritedJob = processInAnyJob(api)
     const stdio = resolveStdio()
     const inherited: Array<readonly [NativePtr, string]> = [
       [stdio.stdin, 'stdin'],
@@ -463,8 +484,20 @@ function spawnJobProcess(
       },
     })
     processInfo = allocProcessInfo()
-    created = create(startupInfo, processInfo)
-    if (created === 0) createFailureCode = api.getLastError()
+    created = create(
+      startupInfo,
+      processInfo,
+      baseCreationFlags | (inheritedJob ? abi.CREATE_BREAKAWAY_FROM_JOB : 0),
+    )
+    if (created === 0) {
+      createFailureCode = api.getLastError()
+      // A parent Job that does not grant breakaway rejects CREATE_BREAKAWAY_FROM_JOB.
+      // Retry without it so Windows 8+ can nest the Job and Windows 7 can fall back below.
+      if (inheritedJob && createFailureCode === abi.ERROR_ACCESS_DENIED) {
+        created = create(startupInfo, processInfo, baseCreationFlags)
+        if (created === 0) createFailureCode = api.getLastError()
+      }
+    }
   } catch (error) {
     freeNative(processInfo)
     api.closeHandle(job)
@@ -500,23 +533,35 @@ function spawnJobProcess(
     closeBestEffort(api, info.hProcess)
     throw new Error(`${createName} succeeded but returned null process/thread handles (pid ${info.dwProcessId})`)
   }
+  let ownedJob: NativePtr | null = job
   if (api.assignProcessToJobObject(job, info.hProcess) === 0) {
     const win32Code = api.getLastError()
-    api.terminateProcess(info.hProcess, 1)
-    closeBestEffort(api, info.hThread)
-    closeBestEffort(api, info.hProcess)
-    api.closeHandle(job)
-    throwWin32(api, 'AssignProcessToJobObject', win32Code, `pid ${info.dwProcessId}`)
+    if (
+      win32Code === abi.ERROR_ACCESS_DENIED
+      && !supportsNestedJobs(api)
+      && processInAnyJob(api, info.hProcess)
+    ) {
+      // Windows 7 cannot put a process already in an inherited Job into a second Job.
+      // Keep the inherited containment instead of rejecting every command under a Job.
+      api.closeHandle(job)
+      ownedJob = null
+    } else {
+      api.terminateProcess(info.hProcess, 1)
+      closeBestEffort(api, info.hThread)
+      closeBestEffort(api, info.hProcess)
+      api.closeHandle(job)
+      throwWin32(api, 'AssignProcessToJobObject', win32Code, `pid ${info.dwProcessId}`)
+    }
   }
   if (api.resumeThread(info.hThread) === 0xFFFFFFFF) {
     const win32Code = api.getLastError()
     closeBestEffort(api, info.hThread)
     closeBestEffort(api, info.hProcess)
-    api.closeHandle(job)
+    if (ownedJob !== null) api.closeHandle(ownedJob)
     throwWin32(api, 'ResumeThread', win32Code, `pid ${info.dwProcessId}`)
   }
   closeBestEffort(api, info.hThread)
-  return { pid: info.dwProcessId, process: info.hProcess, job }
+  return { pid: info.dwProcessId, process: info.hProcess, job: ownedJob }
 }
 
 /**
@@ -534,15 +579,22 @@ export function spawnInheritedJobProcess(
   options: RestrictedProcessSpawnOptions,
 ): SpawnedJobProcess {
   const commandLine = buildCommandLine(options.command, options.args)
-  return spawnJobProcess(api, options, () => inheritedStandardHandles(api, options.controlFileDescriptor), 'CreateProcessAsUserW', (startupInfo, processInfo) =>
-    createRestrictedProcess(
-      api,
-      options,
-      commandLine,
-      abi.CREATE_SUSPENDED,
-      startupInfo,
-      processInfo,
-    ))
+  return spawnJobProcess(
+    api,
+    options,
+    () => inheritedStandardHandles(api, options.controlFileDescriptor),
+    'CreateProcessAsUserW',
+    abi.CREATE_SUSPENDED,
+    (startupInfo, processInfo, creationFlags) =>
+      createRestrictedProcess(
+        api,
+        options,
+        commandLine,
+        creationFlags,
+        startupInfo,
+        processInfo,
+      ),
+  )
 }
 
 /**
@@ -557,19 +609,26 @@ export function spawnCurrentTokenJobProcess(
 ): SpawnedJobProcess {
   const commandLine = buildCommandLine(options.command, options.args)
   const environment = encodeWindowsEnvironment(options.env)
-  return spawnJobProcess(api, options, () => targetCarrierHandles(api, options.stdio), 'CreateProcessW', (startupInfo, processInfo) =>
-    api.createProcessW(
-      options.applicationName,
-      commandLine,
-      null,
-      null,
-      1,
-      abi.CREATE_SUSPENDED | abi.CREATE_UNICODE_ENVIRONMENT,
-      environment,
-      options.cwd,
-      startupInfo,
-      processInfo,
-    ))
+  return spawnJobProcess(
+    api,
+    options,
+    () => targetCarrierHandles(api, options.stdio),
+    'CreateProcessW',
+    abi.CREATE_SUSPENDED | abi.CREATE_UNICODE_ENVIRONMENT,
+    (startupInfo, processInfo, creationFlags) =>
+      api.createProcessW(
+        options.applicationName,
+        commandLine,
+        null,
+        null,
+        1,
+        creationFlags,
+        environment,
+        options.cwd,
+        startupInfo,
+        processInfo,
+      ),
+  )
 }
 
 /**
@@ -628,6 +687,16 @@ export function isJobEmpty(api: Win32ProcessBindings, job: NativePtr): boolean {
  */
 export function terminateJob(api: Win32ProcessBindings, job: NativePtr, exitCode: number): void {
   if (api.terminateJobObject(job, exitCode) === 0) throwLastError(api, 'TerminateJobObject')
+}
+
+/**
+ * Terminate one direct child process when no private Job owns it.
+ * @param api - active binding table.
+ * @param process - caller-owned process handle.
+ * @param exitCode - direct Windows exit code assigned to the process.
+ */
+export function terminateDirectProcess(api: Win32ProcessBindings, process: NativePtr, exitCode: number): void {
+  if (api.terminateProcess(process, exitCode) === 0) throwLastError(api, 'TerminateProcess')
 }
 
 /**

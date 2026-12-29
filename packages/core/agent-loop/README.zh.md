@@ -27,7 +27,7 @@ kind: "package-reference"
 
 在任何应运行 agent 的组合中挂载 `dsh-agent-loop`。它注册 `ctx.agents` 背后的创建工厂；[`dsh-base`](../../bundle/base/README.zh.md) 与 [`dsh-sdk-minimal`](../../bundle/sdk-minimal/README.zh.md) 都将它作为显式配置行挂载。循环还需要 `ctx.sessionData` 提供方；两个 bundle 都为此挂载 `dsh-session-data-persisted`。
 
-`maxParallelToolCalls` 是 volatile 正整数 Config 字段，默认值为 `10`；`1` 表示串行执行。循环在每个批次调用 `execute()` 时传入当前值，其优先级高于根注册表自身的上限。实时修改从下一个批次生效。生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-agent-loop) 列出所有接受的字段。
+`maxParallelToolCalls` 是 volatile 正整数 Config 字段，默认值为 `10`；`1` 表示串行执行。循环在每个批次调用 `execute()` 时传入当前值，其优先级高于根注册表自身的上限。实时修改从下一个批次生效。`maxTokensContinuations` 是 volatile 非负整数 Config 字段，默认值为 `0`；大于 `0` 时，循环会在步骤因输出 token 上限停止后追加一条有日志的续写消息，每轮最多续写该次数。生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-agent-loop) 列出所有接受的字段。
 
 循环会忽略旧版 `agents` 设置。省略该字段、传入空数组或传入假值（如 `null`、`false`、`0` 或 `""`）时，循环会静默启动。其他值会在每次加载插件时产生一条警告。请通过 `ctx.agents` 创建和恢复 Agent。
 

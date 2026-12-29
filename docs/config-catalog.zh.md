@@ -131,6 +131,11 @@ export interface Config {
    */
   maxParallelToolCalls: Volatile<number>
   /**
+   * Automatic continuations after a step stops at the output-token limit within one turn.
+   * `0`, the default, leaves the cutoff to the user.
+   */
+  maxTokensContinuations: Volatile<number>
+  /**
    * Ignored at startup. Falsy values and empty arrays are silent. Other values produce one warning per load.
    * @deprecated Create and resume Agents through `ctx.agents`.
    */

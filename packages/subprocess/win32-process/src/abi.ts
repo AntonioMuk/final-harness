@@ -14,8 +14,10 @@ export const INFINITE = 0xFFFFFFFF
 export const WAIT_TIMEOUT = 258
 /** CreateProcess flag that prevents user code from running before resume. */
 export const CREATE_SUSPENDED = 0x4
-/** CreateProcess flag selecting a UTF-16 environment block. */
+/** CreateProcess flag that selects a UTF-16 environment block. */
 export const CREATE_UNICODE_ENVIRONMENT = 0x400
+/** CreateProcess flag that lets a child leave an inherited Job when that Job permits breakaway. */
+export const CREATE_BREAKAWAY_FROM_JOB = 0x01000000
 /** GetStdHandle selector for standard input. */
 export const STD_INPUT_HANDLE = -10
 /** GetStdHandle selector for standard output. */
@@ -28,6 +30,8 @@ export const FORMAT_MESSAGE_FROM_SYSTEM = 0x00001000
 export const FORMAT_MESSAGE_IGNORE_INSERTS = 0x00000200
 /** Win32 code reporting a caller-provided buffer is too small. */
 export const ERROR_INSUFFICIENT_BUFFER = 122
+/** Win32 code reporting that access was denied, including Windows 7 nested-Job assignment. */
+export const ERROR_ACCESS_DENIED = 5
 /** Win32 code reporting that the other pipe end closed. */
 export const ERROR_BROKEN_PIPE = 109
 /** Win32 code reporting that a pipe has no remaining data. */

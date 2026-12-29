@@ -163,6 +163,12 @@ function happyStubs(): HappyStubs {
   const localFree = vi.fn(() => 0n as NativePtr)
   const closeHandle = vi.fn(() => 1)
   const getLastError = vi.fn(() => ERROR_BROKEN_PIPE) // the drains' clean EOF
+  const getCurrentProcess = vi.fn(() => fresh())
+  const isProcessInJob = vi.fn((_process: NativePtr, _job: NativePtr | null, result: NativePtr) => {
+    koffi.encode(result, 'uint32', 0)
+    return 1
+  })
+  const getVersion = vi.fn(() => 0x000A0000)
   const formatMessageW = vi.fn(() => 0)
 
   const api = stubBindings({
@@ -175,7 +181,7 @@ function happyStubs(): HappyStubs {
     peekNamedPipe, readFile, waitForSingleObject, getExitCodeProcess, createJobObjectW,
     setInformationJobObject, assignProcessToJobObject, resumeThread, terminateProcess,
     getStdHandle,
-    localFree, closeHandle, getLastError, formatMessageW,
+    localFree, closeHandle, getLastError, getCurrentProcess, isProcessInJob, getVersion, formatMessageW,
   })
   return {
     api, setNamedSecurityInfoW, convertStringSidToSidW, closeHandle, localFree,

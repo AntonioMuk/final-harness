@@ -8,6 +8,7 @@ import {
   loadWin32ProcessBindings,
   pollProcessExit,
   spawnCurrentTokenJobProcess,
+  terminateDirectProcess,
   terminateJob,
   Win32Error,
 } from '@deepseek-ai/dsh-win32-process'
@@ -51,6 +52,7 @@ export interface SpawnRunnerInternals {
   pollProcessExit: typeof pollProcessExit
   isJobEmpty: typeof isJobEmpty
   terminateJob: typeof terminateJob
+  terminateDirectProcess: typeof terminateDirectProcess
   closeHandleChecked: typeof closeHandleChecked
 }
 
@@ -64,6 +66,7 @@ const defaultInternals: SpawnRunnerInternals = {
   pollProcessExit,
   isJobEmpty,
   terminateJob,
+  terminateDirectProcess,
   closeHandleChecked,
 }
 
@@ -313,7 +316,7 @@ class WindowsJobRunner {
         stdio: { stdin: 4, stdout: 5, stderr: 6, ...request.control === 'pipe' ? { control: SUBPROCESS_CONTROL_FD } : {} },
       })
       this.processHandle = spawned.process
-      this.jobHandle = spawned.job
+      this.jobHandle = spawned.job ?? undefined
       for (const fileDescriptor of request.control === 'pipe' ? [4, 5, 6, SUBPROCESS_CONTROL_FD] : [4, 5, 6]) {
         this.internals.closeFileDescriptor(fileDescriptor)
       }
@@ -341,12 +344,17 @@ class WindowsJobRunner {
   }
 
   private terminateOwnedJob(): void {
-    const job = this.jobHandle
-    if (job === undefined) return
+    const api = this.api
     /* v8 ignore next -- a Job handle is assigned only after the bindings are loaded;
      * the guard above is the only reachable empty-owner state. */
-    if (this.api === undefined) return
-    this.internals.terminateJob(this.api, job, 1)
+    if (api === undefined) return
+    if (this.jobHandle !== undefined) {
+      this.internals.terminateJob(api, this.jobHandle, 1)
+      return
+    }
+    if (this.processHandle !== undefined) {
+      this.internals.terminateDirectProcess(api, this.processHandle, 1)
+    }
   }
 
   private poll(): void {
@@ -417,20 +425,29 @@ class WindowsJobRunner {
     this.pollTimer = undefined
     const api = this.api
     if (api === undefined) return
-    if (this.jobHandle !== undefined) {
+    const ownedJob = this.jobHandle
+    this.jobHandle = undefined
+    const hadPrivateJob = ownedJob !== undefined
+    if (ownedJob !== undefined) {
       try {
-        this.internals.terminateJob(api, this.jobHandle, 1)
+        this.internals.terminateJob(api, ownedJob, 1)
       } catch (_jobTerminateFailed) {
         // Closing the Job handle below still kills its processes on close.
       }
       try {
-        this.internals.closeHandleChecked(api, this.jobHandle, 'ordinary process Job cleanup')
+        this.internals.closeHandleChecked(api, ownedJob, 'ordinary process Job cleanup')
       } catch (_handleCloseFailed) {
         // Every caller finishes the runner next, and runner exit releases the handle.
       }
-      this.jobHandle = undefined
     }
     if (this.processHandle !== undefined) {
+      if (!hadPrivateJob) {
+        try {
+          this.internals.terminateDirectProcess(api, this.processHandle, 1)
+        } catch (_directTerminateFailed) {
+          // Closing the process handle still drops our reference; the inherited Job owns the child.
+        }
+      }
       try {
         this.internals.closeHandleChecked(api, this.processHandle, 'ordinary direct process cleanup')
       } catch (_handleCloseFailed) {

@@ -19,6 +19,8 @@ int wmain()
   P(offsetof(PROCESS_INFORMATION, dwProcessId));
   P(CREATE_SUSPENDED);
   P(CREATE_UNICODE_ENVIRONMENT);
+  P(CREATE_BREAKAWAY_FROM_JOB);
+  P(ERROR_ACCESS_DENIED);
   P(STARTF_USESTDHANDLES);
   P(STARTF_USESHOWWINDOW);
   P(SW_HIDE);
@@ -47,6 +49,8 @@ int wmain()
   static_assert(sizeof(HANDLE) == 8, "HANDLE size");
   static_assert(CREATE_SUSPENDED == 0x4, "suspended process flag");
   static_assert(CREATE_UNICODE_ENVIRONMENT == 0x400, "Unicode environment flag");
+  static_assert(CREATE_BREAKAWAY_FROM_JOB == 0x01000000, "breakaway from job flag");
+  static_assert(ERROR_ACCESS_DENIED == 5, "access denied code");
   static_assert(STARTF_USESTDHANDLES == 0x100, "std handles flag");
   static_assert(STARTF_USESHOWWINDOW == 0x1, "initial window visibility flag");
   static_assert(SW_HIDE == 0, "hidden window value");

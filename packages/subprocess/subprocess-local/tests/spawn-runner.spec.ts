@@ -104,6 +104,7 @@ function internals(overrides: Partial<SpawnRunnerInternals> = {}): SpawnRunnerIn
     pollProcessExit: vi.fn(() => 0),
     isJobEmpty: vi.fn(() => true),
     terminateJob: vi.fn(),
+    terminateDirectProcess: vi.fn(),
     closeHandleChecked: vi.fn(),
     ...overrides,
   }
@@ -831,6 +832,38 @@ describe('Windows Job runner protocol owner', () => {
     expect(native.terminateJob).toHaveBeenCalledWith(expect.anything(), 20n, 1)
     expect(native.closeHandleChecked).toHaveBeenCalledWith(expect.anything(), 20n, 'ordinary process Job cleanup')
     expect(host.exitCode).toBe(127)
+  })
+
+  it('terminates the direct process when an inherited Windows 7 Job provides no private Job', async () => {
+    const host = new FakeRunnerHost()
+    const native = internals({
+      spawnCurrentTokenJobProcess: vi.fn(() => ({ pid: 123, process: 10n as NativePtr, job: null })),
+      pollProcessExit: vi.fn(() => undefined),
+      isJobEmpty: vi.fn(() => false),
+    })
+    const running = runSpawnRunner(WINDOWS_RUNNER_SELECTION, ['--', 'tool.exe'], hostArgument(host), native)
+    host.emit('message', { type: 'start', cwd: 'C:\\target', env: {} })
+    await new Promise<void>((resolveImmediate) => { setImmediate(resolveImmediate) })
+    host.emit('message', { type: 'terminate' })
+    expect(native.terminateDirectProcess).toHaveBeenCalledWith(expect.anything(), 10n, 1)
+    expect(native.terminateJob).not.toHaveBeenCalled()
+    host.disconnect()
+    await running
+    expect(native.closeHandleChecked).toHaveBeenCalledWith(expect.anything(), 10n, 'ordinary direct process cleanup')
+    expect(host.exitCode).toBe(127)
+  })
+
+  it('settles on direct process exit without polling a Job when none was assigned', async () => {
+    const host = new FakeRunnerHost()
+    const native = internals({
+      spawnCurrentTokenJobProcess: vi.fn(() => ({ pid: 123, process: 10n as NativePtr, job: null })),
+      pollProcessExit: vi.fn(() => 0),
+      isJobEmpty: vi.fn(() => false),
+    })
+    await runWindows(host, native)
+    expect(host.sent).toEqual([{ type: 'target-exit', exitCode: 0 }])
+    expect(native.isJobEmpty).not.toHaveBeenCalled()
+    expect(host.exitCode).toBe(0)
   })
 
   it('honors terminate after commit and treats result-send failure as infrastructure failure', async () => {

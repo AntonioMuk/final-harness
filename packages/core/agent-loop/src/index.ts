@@ -30,6 +30,8 @@ import { inboxProjectionDefinition, type InboxProjectionState } from './inbox.ts
 import { DEFAULT_MAX_PARALLEL_TOOL_CALLS } from './constants.ts'
 import type {} from './runtime-context.ts'
 
+export type { MaxTokensContinuationSource } from './agent.ts'
+
 /** Fiber states that cannot own or serve a new lifecycle. */
 const INACTIVE_STATES: ReadonlySet<FiberState> = new Set([
   FiberState.UNLOADING,
@@ -153,6 +155,11 @@ export interface Config {
    */
   maxParallelToolCalls: Volatile<number>
   /**
+   * Automatic continuations after a step stops at the output-token limit within one turn.
+   * `0`, the default, leaves the cutoff to the user.
+   */
+  maxTokensContinuations: Volatile<number>
+  /**
    * Ignored at startup. Falsy values and empty arrays are silent. Other values produce one warning per load.
    * @deprecated Create and resume Agents through `ctx.agents`.
    */
@@ -161,6 +168,7 @@ export interface Config {
 
 const profileConfig = z.object({
   maxParallelToolCalls: z.number().step(1).min(1).default(DEFAULT_MAX_PARALLEL_TOOL_CALLS).volatile(),
+  maxTokensContinuations: z.number().step(1).min(0).default(0).volatile(),
   agents: z.any<unknown>().description('Deprecated and ignored. Create and resume Agents through ctx.agents.'),
 })
 
@@ -168,8 +176,12 @@ const profileConfig = z.object({
 export class AgentLoop extends Service {
   static inject = ['agents', 'sessions', 'llm', 'tools', 'systemPrompt', 'sessionProjections', 'sessionData']
 
-  /** Runtime schema for the parallel-call budget and the deprecated startup configuration. */
-  static Config: z<{ maxParallelToolCalls?: number; agents?: unknown }, Config> = profileConfig
+  /** Runtime schema for the parallel-call budget, cutoff continuations, and the deprecated startup configuration. */
+  static Config: z<{
+    maxParallelToolCalls?: number
+    maxTokensContinuations?: number
+    agents?: unknown
+  }, Config> = profileConfig
 
   /** Validated configuration owned by the agent-loop service. */
   readonly config: Config
@@ -187,13 +199,13 @@ export class AgentLoop extends Service {
   private inboxProjectionHandle!: ProjectionHandle<InboxProjectionState>
 
   constructor(ctx: Context, config: Config)
-  constructor(ctx: Context, { agents, maxParallelToolCalls }: ReturnType<typeof profileConfig>) {
+  constructor(ctx: Context, { agents, maxParallelToolCalls, maxTokensContinuations }: ReturnType<typeof profileConfig>) {
     super(ctx, 'agentLoop')
 
     if (agents && (!Array.isArray(agents) || agents.length > 0)) {
       ctx.logger.warn('agent-loop.agents is deprecated and ignored. Create and resume Agents through ctx.agents.')
     }
-    this.config = { maxParallelToolCalls }
+    this.config = { maxParallelToolCalls, maxTokensContinuations }
     this.ownership = new FactoryOwnership(ctx.fiber)
     this.runtime = { ctx }
   }

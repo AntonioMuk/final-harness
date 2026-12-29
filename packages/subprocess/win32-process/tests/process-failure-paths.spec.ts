@@ -192,6 +192,12 @@ describe('spawnInheritedJobProcess failure paths', () => {
       resumeThread: vi.fn(() => 0),
       terminateProcess: vi.fn(() => 1),
       getLastError: vi.fn(() => 5),
+      getCurrentProcess: vi.fn(() => 1n as NativePtr),
+      isProcessInJob: vi.fn((_process: NativePtr, _job: NativePtr | null, result: NativePtr) => {
+        koffi.encode(result, 'uint32', 0)
+        return 1
+      }),
+      getVersion: vi.fn(() => 0x000A0000),
       closeHandle,
       formatMessageW: vi.fn(() => 0),
       ...overrides,

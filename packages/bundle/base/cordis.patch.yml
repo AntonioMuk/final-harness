@@ -547,9 +547,12 @@
         personaPrefix: ''
 
     # Registers the Agent factory; application plugins and clients create Agents
-    # through ctx.agents.
+    # through ctx.agents. A response cut off by the model's output-token limit is
+    # continued automatically so long answers finish without another user turn.
     - id: agent-loop
       name: '@deepseek-ai/dsh-agent-loop'
+      config:
+        maxTokensContinuations: 4
 
     # The sandboxed filesystem provider. `cwd` defaults to `process.cwd()`; an
     # overlay can pin another workspace.

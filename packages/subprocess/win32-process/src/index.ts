@@ -27,6 +27,7 @@ export {
   spawnInheritedJobProcess,
   spawnCurrentTokenJobProcess,
   spawnPipedProcess,
+  terminateDirectProcess,
   terminateJob,
   waitForProcessExit,
 } from './process.ts'

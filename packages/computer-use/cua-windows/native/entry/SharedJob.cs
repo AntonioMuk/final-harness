@@ -88,6 +88,8 @@ internal sealed class SharedJob : IDisposable
         if (Contains(process)) return;
         if (AssignProcessToJobObject(handle, process)) return;
         var error = Marshal.GetLastWin32Error();
+        // Windows 7 cannot nest Jobs; the inherited Job still contains this process.
+        if (error == 5 && IsInAnyJob(process)) return;
         if (!Contains(process))
             throw Failure("The Windows desktop service could not join the Host lifetime Job", error);
     }
@@ -95,6 +97,13 @@ internal sealed class SharedJob : IDisposable
     private bool Contains(nint process)
     {
         if (!IsProcessInJob(process, handle, out var result))
+            throw Failure("The Windows helper lifetime Job membership could not be checked", Marshal.GetLastWin32Error());
+        return result;
+    }
+
+    private static bool IsInAnyJob(nint process)
+    {
+        if (!IsProcessInAnyJob(process, 0, out var result))
             throw Failure("The Windows helper lifetime Job membership could not be checked", Marshal.GetLastWin32Error());
         return result;
     }
@@ -129,6 +138,10 @@ internal sealed class SharedJob : IDisposable
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsProcessInJob(nint process, JobHandle job, out bool result);
+
+    [DllImport("kernel32.dll", EntryPoint = "IsProcessInJob", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsProcessInAnyJob(nint process, nint job, out bool result);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

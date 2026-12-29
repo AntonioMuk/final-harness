@@ -34,7 +34,11 @@ function driverDone(agent: Agent): Promise<void> {
   return (agent as Agent & { done: Promise<void> }).done
 }
 
-async function harness(adapter: MockAdapter, persona = '') {
+async function harness(
+  adapter: MockAdapter,
+  persona = '',
+  config: { maxTokensContinuations?: number } = {},
+) {
   const ctx = new Context()
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SessionStore)
@@ -44,7 +48,7 @@ async function harness(adapter: MockAdapter, persona = '') {
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(AgentRegistry)
-  await ctx.plugin(AgentLoop, {})
+  await ctx.plugin(AgentLoop, config)
   ctx.llm.registerAdapter(['mock'], adapter)
   return ctx
 }
@@ -1475,7 +1479,7 @@ describe('agent loop', () => {
     expect(turnEnd!.data.reason).toEqual({ kind: 'max-tokens' })
   })
 
-  it('a max-tokens step earlier in a turn still surfaces as max-tokens after a later completed step', async () => {
+  it('a completed step after forced continuations ends the turn completed', async () => {
     // Step 1 is cut off (max-tokens, no tool calls → would stop by default), so continuation
     // must be FORCED to reach step 2 which finishes normally (stop).
     const adapter = new MockAdapter([
@@ -1523,8 +1527,59 @@ describe('agent loop', () => {
         source: { kind: 'max-tokens-test' },
       },
     ])
-    // A max-token step is sticky: the later completed step must not
-    // downgrade the turn outcome.
+    // The later completed step owns the turn outcome.
+    expect(reasons).toEqual([{ kind: 'completed' }])
+  })
+
+  it('automatically continues a max-tokens reply within the same turn', async () => {
+    const adapter = new MockAdapter([maxTokensResponse('first half'), textResponse('second half')])
+    const ctx = await harness(adapter, '', { maxTokensContinuations: 2 })
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('a1'), { provider: 'mock', model: 'mock' })
+
+    const reasons: TurnEndReason[] = []
+    ctx.on('session/event', (_s, event) => { if (event.type === 'turn/end') reasons.push(event.data.reason) })
+
+    send(agent, 'go')
+    await waitForIdle(ctx, agent)
+
+    expect(adapter.requests).toHaveLength(2)
+    expect(reasons).toEqual([{ kind: 'completed' }])
+    const continued = adapter.requests[1]!.messages.slice(1)
+    expect(continued).toHaveLength(3)
+    expect(continued[0]).toMatchObject({
+      role: 'user',
+      content: [{ type: 'text', text: 'go' }],
+      source: { kind: 'user' },
+    })
+    expect(continued[1]).toMatchObject({
+      role: 'assistant',
+      content: [{ type: 'text', text: 'first half' }],
+      source: { kind: 'model', provider: 'mock', model: 'mock' },
+    })
+    expect(continued[2]).toMatchObject({
+      role: 'user',
+      source: { kind: 'max-tokens-continuation', form: 'instructions' },
+    })
+    const continuationBlock = continued[2]!.content[0]
+    expect(continuationBlock?.type === 'text' ? continuationBlock.text : '').toContain('output token limit')
+  })
+
+  it('stops auto-continuing after the configured continuation budget is spent', async () => {
+    const adapter = new MockAdapter([
+      maxTokensResponse('chunk 1'),
+      maxTokensResponse('chunk 2'),
+      maxTokensResponse('chunk 3'),
+    ])
+    const ctx = await harness(adapter, '', { maxTokensContinuations: 2 })
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('a1'), { provider: 'mock', model: 'mock' })
+
+    const reasons: TurnEndReason[] = []
+    ctx.on('session/event', (_s, event) => { if (event.type === 'turn/end') reasons.push(event.data.reason) })
+
+    send(agent, 'go')
+    await waitForIdle(ctx, agent)
+
+    expect(adapter.requests).toHaveLength(3)
     expect(reasons).toEqual([{ kind: 'max-tokens' }])
   })
 

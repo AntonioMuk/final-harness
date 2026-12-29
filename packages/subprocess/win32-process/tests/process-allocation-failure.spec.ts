@@ -33,6 +33,12 @@ describe('spawnInheritedJobProcess allocation cleanup', () => {
       setHandleInformation: vi.fn(() => 1),
       closeHandle: vi.fn(() => 1),
       getLastError: vi.fn(() => 5),
+      getCurrentProcess: vi.fn(() => 1n as NativePtr),
+      isProcessInJob: vi.fn((_process: NativePtr, _job: NativePtr | null, result: NativePtr) => {
+        koffi.encode(result, 'uint32', 0)
+        return 1
+      }),
+      getVersion: vi.fn(() => 0x000A0000),
       formatMessageW: vi.fn(() => 0),
     } as unknown as Win32ProcessBindings
     const free = vi.spyOn(koffi, 'free')
@@ -43,7 +49,7 @@ describe('spawnInheritedJobProcess allocation cleanup', () => {
       cwd: 'C:\\',
       token: 70n as NativePtr,
     })).toThrow('process-info allocation failed')
-    expect(free).toHaveBeenCalledOnce()
+    expect(free).toHaveBeenCalledTimes(2)
   })
 
   it('frees process info after a successful inherited spawn', () => {
@@ -65,6 +71,12 @@ describe('spawnInheritedJobProcess allocation cleanup', () => {
       resumeThread: vi.fn(() => 0),
       closeHandle: vi.fn(() => 1),
       getLastError: vi.fn(() => 5),
+      getCurrentProcess: vi.fn(() => 1n as NativePtr),
+      isProcessInJob: vi.fn((_process: NativePtr, _job: NativePtr | null, result: NativePtr) => {
+        koffi.encode(result, 'uint32', 0)
+        return 1
+      }),
+      getVersion: vi.fn(() => 0x000A0000),
       formatMessageW: vi.fn(() => 0),
     } as unknown as Win32ProcessBindings
     const free = vi.spyOn(koffi, 'free')
@@ -74,7 +86,7 @@ describe('spawnInheritedJobProcess allocation cleanup', () => {
       cwd: 'C:\\',
       token: 70n as NativePtr,
     })).toEqual({ pid: 1234, process: 60n, job: 50n })
-    expect(free).toHaveBeenCalledTimes(2)
+    expect(free).toHaveBeenCalledTimes(3)
   })
 })
 

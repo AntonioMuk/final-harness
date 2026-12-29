@@ -17,27 +17,20 @@ static DWORD WINAPI LaunchWorker(void* data) {
     std::unique_ptr<Launch> launch(static_cast<Launch*>(data));
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    SIZE_T bytes = 0;
-    InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
-    auto* attributes = static_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(HeapAlloc(GetProcessHeap(), 0, bytes));
-    bool started = false;
-    if (attributes && SetInformationJobObject(launch->job, JobObjectExtendedLimitInformation, &limits, sizeof(limits)) &&
-            InitializeProcThreadAttributeList(attributes, 1, 0, &bytes)) {
-        if (UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, &launch->job, sizeof(HANDLE), nullptr, nullptr)) {
-            STARTUPINFOEXW startup{};
-            startup.StartupInfo.cb = sizeof(startup);
-            startup.lpAttributeList = attributes;
-            PROCESS_INFORMATION process{};
-            started = CreateProcessW(launch->program.c_str(), &launch->command[0], nullptr, nullptr, FALSE,
-                EXTENDED_STARTUPINFO_PRESENT, nullptr, launch->directory.c_str(), &startup.StartupInfo, &process) != FALSE;
-            if (started) {
-                CloseHandle(process.hThread);
-                CloseHandle(process.hProcess);
-            }
+    if (SetInformationJobObject(launch->job, JobObjectExtendedLimitInformation, &limits, sizeof(limits))) {
+        STARTUPINFOW startup{};
+        startup.cb = sizeof(startup);
+        PROCESS_INFORMATION process{};
+        // Windows 7 rejects PROC_THREAD_ATTRIBUTE_JOB_LIST; create suspended, assign the Job, then resume.
+        if (CreateProcessW(launch->program.c_str(), &launch->command[0], nullptr, nullptr, FALSE,
+                CREATE_SUSPENDED, nullptr, launch->directory.c_str(), &startup, &process)) {
+            bool started = AssignProcessToJobObject(launch->job, process.hProcess) != FALSE &&
+                ResumeThread(process.hThread) != static_cast<DWORD>(-1);
+            if (!started) TerminateProcess(process.hProcess, 1);
+            CloseHandle(process.hThread);
+            CloseHandle(process.hProcess);
         }
-        DeleteProcThreadAttributeList(attributes);
     }
-    if (attributes) HeapFree(GetProcessHeap(), 0, attributes);
     CloseHandle(launch->job);
     return 0;
 }

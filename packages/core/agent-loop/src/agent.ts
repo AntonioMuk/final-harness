@@ -23,6 +23,7 @@ import {
   LlmError,
   createAssistantMessage,
   createDeveloperMessage,
+  createUserMessage,
   errorChain,
   markAgentLoopRequest,
 } from '@deepseek-ai/dsh-llm'
@@ -72,6 +73,28 @@ type PreparedStep =
     /** Entries the step declared; its tool batch and program calls execute only these. */
     toolStep: ToolStep
   }
+
+/** Source of the loop's own continuation after a step stopped at the output-token limit. */
+export interface MaxTokensContinuationSource {
+  readonly kind: 'max-tokens-continuation'
+  readonly form: 'instructions'
+}
+
+declare module '@deepseek-ai/dsh-llm' {
+  interface MessageSourceMap {
+    'max-tokens-continuation': MaxTokensContinuationSource
+  }
+}
+
+const MAX_TOKENS_CONTINUATION_TEXT =
+  'Your previous response was cut off by the output token limit. Continue directly from where it stopped without repeating earlier content; if a tool call was cut off, issue it again.'
+
+function createMaxTokensContinuationMessage(): UserMessage {
+  return createUserMessage({
+    content: [{ type: 'text', text: MAX_TOKENS_CONTINUATION_TEXT }],
+    source: { kind: 'max-tokens-continuation', form: 'instructions' },
+  })
+}
 
 /** Remove adapter-derived values before plugins propose the next request config. */
 function requestProposal(header: EpochHeader): LlmCallConfig {
@@ -332,6 +355,7 @@ export class ReactLoopAgent implements Agent {
     }
     phase.turn = turn
     let turnEnds: TurnEndReason | null = null
+    let maxTokensContinuationsUsed = 0
     let target: InboxTarget = 'next-turn'
     try {
       while (true) {
@@ -357,12 +381,8 @@ export class ReactLoopAgent implements Agent {
           if (session === this.session) toolRecovery.observe(event)
         })
         try {
-          // max-tokens is sticky: once any step hits the ceiling, later steps
-          // that complete normally must not downgrade the turn outcome.
           const stepEnd = await this.step(decision)
-          // max-tokens stays sticky: a later completed step must not
-          // downgrade the turn outcome.
-          if (turnEnds === null || turnEnds.kind !== 'max-tokens') turnEnds = stepEnd
+          turnEnds = stepEnd
         } catch (error: unknown) {
           try {
             for (const event of toolRecovery.results()) {
@@ -383,6 +403,14 @@ export class ReactLoopAgent implements Agent {
         if (turnEnds && this.inbox.nextStep.length === 0) {
           await this.dispatch.serial('agent/turn-stopping', { turn, signal })
           signal.throwIfAborted()
+        }
+        if (
+          turnEnds?.kind === 'max-tokens'
+          && this.inbox.nextStep.length === 0
+          && maxTokensContinuationsUsed < this.loopCtx.agentLoop.config.maxTokensContinuations.get()
+        ) {
+          maxTokensContinuationsUsed += 1
+          this.inbox.append('next-step', createMaxTokensContinuationMessage())
         }
         if (turnEnds && this.inbox.nextStep.length === 0) break
         target = 'next-step'
