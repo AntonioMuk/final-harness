@@ -1,4 +1,5 @@
 /** Node PTC provider with uniform admission and configurable evaluation and process ownership. */
+import '@deepseek-ai/dsh-runtime-compat'
 import { Context } from '@deepseek-ai/cordis'
 import { PtcRuntime, PtcRuntimeError } from '@deepseek-ai/dsh-ptc-runtime'
 import type { PtcProgramFormat, PtcRunRequest, PtcRunResult, PtcRunSpec } from '@deepseek-ai/dsh-ptc-runtime'

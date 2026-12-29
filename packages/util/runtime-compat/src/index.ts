@@ -22,6 +22,7 @@ export {
   type PromiseWithResolvers,
 } from './helpers.ts'
 export { parseEnv } from './env.ts'
+export { whichCommand, type WhichCommandOptions } from './which.ts'
 export { execaCompat, type ExecaCompatChild, type ExecaCompatOptions, type ExecaCompatResult } from './exec.ts'
 export {
   constants as zlibConstants,

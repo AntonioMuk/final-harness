@@ -1,9 +1,10 @@
 /** Scoped REPL evaluation for the child loop: context, dynamic imports, completion, and REPL-style asynchronous failures. */
 import { resolve } from 'node:path'
 import { inspect, types } from 'node:util'
-import { constants, createContext, Script } from 'node:vm'
+import { createContext, Script } from 'node:vm'
 import { VmModuleImportLoader } from '../imports/vm-modules.ts'
 import { populateContextGlobals } from '../node-api-policy.ts'
+import { defaultImportModuleDynamically } from '../vm-compat.ts'
 import { ScopedReplScopes, type ScopedReplProgram, type ScopedReplRedeclaration } from './scoped-repl.ts'
 import type { ProgramEvaluator, ProgramEvaluatorOptions } from './types.ts'
 
@@ -56,7 +57,7 @@ export function createScopedReplEvaluator(options: ScopedReplEvaluatorOptions): 
       try {
         program = scopes.compile(code, {
           filename, context, finalExpression,
-          importModuleDynamically: imports?.forFile(filename) ?? constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
+          importModuleDynamically: imports?.forFile(filename) ?? defaultImportModuleDynamically<Script>(filename),
         })
       } catch (error: unknown) {
         finish({ ok: false, error })

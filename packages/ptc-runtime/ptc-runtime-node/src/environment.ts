@@ -7,6 +7,7 @@ export const STARTUP_ENVIRONMENT_NAMES: ReadonlySet<string> = new Set(['PATH', '
 /** Warnings that the runtime's own use of experimental Node features emits once per process. */
 const RUNTIME_WARNINGS = new Set([
   'vm.USE_MAIN_CONTEXT_DEFAULT_LOADER is an experimental feature and might change at any time',
+  'VM Modules is an experimental feature. This feature could change at any time',
   'stripTypeScriptTypes is an experimental feature and might change at any time',
 ])
 

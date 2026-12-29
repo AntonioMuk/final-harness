@@ -5,7 +5,7 @@ import { isAbsolute } from 'node:path'
 import { Transform, Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { setTimeout } from 'node:timers/promises'
-import { createZstdCompress, createZstdDecompress } from 'node:zlib'
+import { createZstdCompress, createZstdDecompress, zstdAvailable } from '@deepseek-ai/dsh-runtime-compat'
 import { z } from 'zod'
 import { STREAM_CHUNK_BYTES, streamFault, type StreamInbox, type StreamSender } from './byte-stream.ts'
 import type { RpcFileStream, RpcPeer } from './protocol.ts'
@@ -85,6 +85,9 @@ async function receiveFile(
 async function transferFile(
   path: string, stream: RpcFileStream, settings: CopySettings, signal: AbortSignal, onProgress?: Progress,
 ): Promise<void> {
+  if (settings.compression === true && !zstdAvailable) {
+    throw new Error(`exec-host file-copy compression requires Node 22.15 or newer; current runtime is Node ${process.versions.node}`)
+  }
   if (stream.sender === undefined) await receiveFile(path, stream.inbox, settings, signal, onProgress)
   else await sendFile(path, stream.sender, settings, onProgress)
 }

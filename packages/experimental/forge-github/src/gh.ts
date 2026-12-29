@@ -2,8 +2,20 @@
 
 import { extname, resolve } from 'node:path'
 import { scrubbedParentEnv } from '@deepseek-ai/dsh-subprocess'
-import { execa } from 'execa'
-import { whichCommand } from 'which-command'
+import { execaCompat, whichCommand } from '@deepseek-ai/dsh-runtime-compat'
+
+const EXECA_MIN_NODE_MAJOR = 22
+
+/** Load real execa on supported runtimes, or report that the compatibility runner must be used. */
+async function loadExeca(): Promise<typeof import('execa').execa | undefined> {
+  if (Number(process.versions.node.split('.')[0]) < EXECA_MIN_NODE_MAJOR) return undefined
+  try {
+    return (await import('execa')).execa
+  } catch (_error) {
+    // Runtimes without execa's required syntax or APIs use the compatibility runner.
+    return undefined
+  }
+}
 
 /** Complete output of one `gh` invocation that ran to an exit code. */
 export interface GhOutput {
@@ -84,15 +96,19 @@ export function ghRunner(config: GhConfig): GhRunner {
     if (process.platform === 'win32' && await absentOnWindows(config.ghCommand, env, process.cwd())) {
       throw new GhMissingError(`gh was not found: ${config.ghCommand}`)
     }
-    const result = await execa(config.ghCommand, args, {
+    const options = {
       env,
       extendEnv: false,
       ...input === undefined ? { stdin: 'ignore' as const } : { input },
-      reject: false,
+      reject: false as const,
       timeout: config.timeoutMs,
       cancelSignal: signal,
       maxBuffer: config.maxOutputBytes,
-    })
+    }
+    const execa = await loadExeca()
+    const result = execa === undefined
+      ? await execaCompat(config.ghCommand, args, options)
+      : await execa(config.ghCommand, args, options)
     const command = ['gh', ...args.slice(0, 1)].join(' ')
     if (result.isCanceled) throw signal.reason
     if (result.timedOut) throw new GhTimeoutError(`${command} timed out after ${config.timeoutMs}ms`)
@@ -103,7 +119,9 @@ export function ghRunner(config: GhConfig): GhRunner {
       if (result.code === 'ENOENT') throw new GhMissingError(`gh was not found: ${config.ghCommand}`)
       throw new GhUnavailableError(`gh could not start: ${String(result.originalMessage)}`)
     }
-    return { exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }
+    const stdout = typeof result.stdout === 'string' ? result.stdout : result.stdout?.toString('utf8') ?? ''
+    const stderr = typeof result.stderr === 'string' ? result.stderr : result.stderr?.toString('utf8') ?? ''
+    return { exitCode: result.exitCode, stdout, stderr }
   }
 }
 

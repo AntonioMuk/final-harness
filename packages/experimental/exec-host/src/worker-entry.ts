@@ -1,5 +1,6 @@
 /** Worker-thread entry for TypeScript source runs; built `lib/daemon.js` runs the same handler from `daemon-entry.ts`. */
 /* v8 ignore file -- worker thread entry; source composition and daemon tests exercise it. */
+import '@deepseek-ai/dsh-runtime-compat'
 import { parentPort } from 'node:worker_threads'
 import { runWorker } from './worker-loop.ts'
 

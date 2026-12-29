@@ -1,4 +1,5 @@
 /** Node child evaluation over typed RPC; the host owns process lifetime. */
+import '@deepseek-ai/dsh-runtime-compat'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { inspect } from 'node:util'
 import type { Duplex } from 'node:stream'

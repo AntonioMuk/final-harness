@@ -36,7 +36,9 @@ export class ModuleHooksImportLoader {
    */
   constructor(handler: ProgramImportHandler = () => ({ type: 'default' }), disableNodeApi = false) {
     this.disableNodeApi = disableNodeApi
-    this.hooks = module.registerHooks({
+    const registerHooks = Reflect.get(module, 'registerHooks') as typeof module.registerHooks | undefined
+    if (typeof registerHooks !== 'function') throw new Error('PTC importHandler requires Node 22.15 or newer')
+    this.hooks = registerHooks({
       resolve: (specifier, context, nextResolve) => {
         const filename = this.programs.get(context.parentURL)
           ?? (this.scope.getStore() ? this.replPrograms.get(context.parentURL) : undefined)

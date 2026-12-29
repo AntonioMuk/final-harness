@@ -15,6 +15,42 @@ type GlobalWithCompatibility = typeof globalThis & {
   Blob?: unknown
   structuredClone?: unknown
   crypto?: unknown
+  DOMException?: unknown
+}
+
+const DOM_EXCEPTION_CODES: Readonly<Record<string, number>> = {
+  IndexSizeError: 1,
+  HierarchyRequestError: 3,
+  WrongDocumentError: 4,
+  InvalidCharacterError: 5,
+  NoModificationAllowedError: 7,
+  NotFoundError: 8,
+  NotSupportedError: 9,
+  InUseAttributeError: 10,
+  InvalidStateError: 11,
+  SyntaxError: 12,
+  InvalidModificationError: 13,
+  NamespaceError: 14,
+  InvalidAccessError: 15,
+  TypeMismatchError: 17,
+  SecurityError: 18,
+  NetworkError: 19,
+  AbortError: 20,
+  URLMismatchError: 21,
+  QuotaExceededError: 22,
+  TimeoutError: 23,
+  InvalidNodeTypeError: 24,
+  DataCloneError: 25,
+}
+
+class DOMExceptionPolyfill extends Error {
+  readonly code: number
+
+  constructor(message = '', name = 'Error') {
+    super(message)
+    this.name = name
+    this.code = DOM_EXCEPTION_CODES[name] ?? 0
+  }
 }
 
 function defineMissing(target: object, key: string, value: unknown): void {
@@ -101,7 +137,7 @@ function installCollectionCompatibility(): void {
     return result
   })
   defineMissing(Promise, 'try', function promiseTry<T>(fn: (...args: unknown[]) => T | PromiseLike<T>, ...args: unknown[]): Promise<T> {
-    return new Promise<T>(resolve => { resolve(fn(...args)) })
+    return new Promise<T>((resolve) => { resolve(fn(...args)) })
   })
   defineMissing(String.prototype, 'isWellFormed', function isWellFormedString(this: string): boolean {
     const input = String(this)
@@ -214,6 +250,7 @@ export function installRuntimeCompatibility(): void {
   defineMissing(globals, 'FormData', FormData)
   defineMissing(globals, 'Blob', NodeBlob)
   defineMissing(globals, 'structuredClone', structuredClone)
+  defineMissing(globals, 'DOMException', DOMExceptionPolyfill)
   if (Object.getOwnPropertyDescriptor(globals, 'crypto')?.value === undefined) {
     Object.defineProperty(globals, 'crypto', { configurable: true, writable: true, value: webcrypto })
   }

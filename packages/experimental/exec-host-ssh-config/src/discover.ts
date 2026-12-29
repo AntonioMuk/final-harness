@@ -1,7 +1,7 @@
 /** Discover concrete Host aliases without evaluating Match exec or opening network connections. */
-import { glob, lstat, readFile, realpath, stat } from 'node:fs/promises'
+import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, parse as parsePath, resolve } from 'node:path'
 import SSHConfig, { LineType } from 'ssh-config'
 import { expandHomePath } from '@deepseek-ai/dsh-home-paths'
 
@@ -52,7 +52,7 @@ export async function discoverHosts(file: string, options: DiscoveryOptions): Pr
             const pattern = isAbsolute(expanded) ? expanded : resolve(homedir(), '.ssh', expanded)
             await addPatternDirectories(pattern, directories)
             const matches: string[] = []
-            for await (const included of glob(pattern)) matches.push(included)
+            for await (const included of globPaths(pattern)) matches.push(included)
             for (const included of matches.sort()) await visit(included)
           }
         }
@@ -87,7 +87,7 @@ async function addPatternDirectories(pattern: string, directories: Set<string>):
     directories.add(await existingDirectory(parent))
     return
   }
-  for await (const entry of glob(parent, { withFileTypes: true })) {
+  for await (const entry of globEntries(parent)) {
     if (entry.isDirectory()) directories.add(join(entry.parentPath, entry.name))
   }
   await addPatternDirectories(parent, directories)
@@ -121,4 +121,95 @@ async function present(file: string): Promise<boolean> {
 function missing(error: unknown): boolean {
   const { code } = error as NodeJS.ErrnoException
   return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
+interface GlobMatch {
+  readonly name: string
+  readonly parentPath: string
+  readonly directory: boolean
+}
+
+function hasGlobMagic(segment: string): boolean {
+  return /[*?[]/.test(segment)
+}
+
+function segmentMatcher(segment: string): RegExp {
+  let source = ''
+  for (let index = 0; index < segment.length; index += 1) {
+    const char = segment[index] as string
+    if (char === '*') {
+      source += '[^\\\\/]*'
+    } else if (char === '?') {
+      source += '[^\\\\/]'
+    } else if (char === '[') {
+      const end = segment.indexOf(']', index + 1)
+      if (end < 0) {
+        source += '\\['
+      } else {
+        let body = segment.slice(index + 1, end)
+        if (body.startsWith('!')) body = `^${body.slice(1)}`
+        source += `[${body.replace(/\\/g, '\\\\')}]`
+        index = end
+      }
+    } else {
+      source += char.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    }
+  }
+  return new RegExp(`^${source}$`, 'u')
+}
+
+function splitGlobPattern(pattern: string): { root: string; segments: readonly string[] } {
+  const parsedRoot = parsePath(pattern).root
+  const root = parsedRoot === '' ? process.cwd() : parsedRoot
+  const rest = parsedRoot === '' ? pattern : pattern.slice(parsedRoot.length)
+  return { root, segments: rest.split(/[\\/]+/).filter(Boolean) }
+}
+
+async function* walkGlob(directory: string, segments: readonly string[], index: number): AsyncGenerator<GlobMatch> {
+  const segment = segments[index]
+  if (segment === undefined) return
+  const last = index === segments.length - 1
+  if (!hasGlobMagic(segment)) {
+    const next = join(directory, segment)
+    if (last) {
+      let info
+      try { info = await lstat(next) } catch (error) { if (missing(error)) return; throw error }
+      yield { name: segment, parentPath: directory, directory: info.isDirectory() }
+      return
+    }
+    let info
+    try { info = await stat(next) } catch (error) { if (missing(error)) return; throw error }
+    if (!info.isDirectory()) return
+    yield* walkGlob(next, segments, index + 1)
+    return
+  }
+  let entries
+  try { entries = await readdir(directory, { withFileTypes: true }) } catch (error) { if (missing(error)) return; throw error }
+  const matcher = segmentMatcher(segment)
+  for (const entry of entries) {
+    if (!matcher.test(entry.name)) continue
+    const next = join(directory, entry.name)
+    if (last) yield { name: entry.name, parentPath: directory, directory: entry.isDirectory() }
+    else if (entry.isDirectory()) yield* walkGlob(next, segments, index + 1)
+  }
+}
+
+/** Node 16-compatible absolute glob yielding matching paths; patterns follow OpenSSH Include globs. */
+async function* globPaths(pattern: string): AsyncGenerator<string> {
+  const { root, segments } = splitGlobPattern(pattern)
+  if (segments.length === 0) return
+  for await (const match of walkGlob(root, segments, 0)) yield join(match.parentPath, match.name)
+}
+
+/** Node 16-compatible absolute glob yielding directory entries with the fields Include discovery reads. */
+async function* globEntries(pattern: string): AsyncGenerator<{
+  readonly name: string
+  readonly parentPath: string
+  isDirectory(): boolean
+}> {
+  const { root, segments } = splitGlobPattern(pattern)
+  if (segments.length === 0) return
+  for await (const match of walkGlob(root, segments, 0)) {
+    yield { name: match.name, parentPath: match.parentPath, isDirectory: () => match.directory }
+  }
 }

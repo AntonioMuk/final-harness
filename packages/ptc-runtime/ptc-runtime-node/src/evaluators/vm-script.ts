@@ -1,8 +1,9 @@
 /** VM Script evaluation with Node globals and retained Script-scope declarations. */
 import { resolve } from 'node:path'
-import { constants, createContext, Script, type Context, type ScriptOptions } from 'node:vm'
+import { createContext, Script, type Context, type ScriptOptions } from 'node:vm'
 import { VmModuleImportLoader } from '../imports/vm-modules.ts'
 import { populateContextGlobals } from '../node-api-policy.ts'
+import { defaultImportModuleDynamically } from '../vm-compat.ts'
 import { processTopLevelAwait } from './vm-script-await.ts'
 import type { ProgramEvaluator, ProgramEvaluatorOptions } from './types.ts'
 
@@ -52,7 +53,7 @@ async function evaluateScript(code: string, context: Context, imports: VmModuleI
   const filename = resolve(process.cwd(), 'ptc-program.js')
   const options: ScriptOptions = {
     filename,
-    importModuleDynamically: imports === undefined ? constants.USE_MAIN_CONTEXT_DEFAULT_LOADER : imports.forFile(filename),
+    importModuleDynamically: imports === undefined ? defaultImportModuleDynamically<Script>(filename) : imports.forFile(filename),
   }
   const compiled = compileScript(code, options)
   const value: unknown = await compiled.script.runInContext(context)

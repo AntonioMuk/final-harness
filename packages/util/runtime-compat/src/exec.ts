@@ -18,6 +18,8 @@ export interface ExecaCompatOptions {
   reject?: boolean
   /** Standard input destination. */
   stdin?: StdioOption
+  /** Text written to standard input before closing it. */
+  input?: string
   /** Standard output destination. */
   stdout?: StdioOption
   /** Standard error destination. */
@@ -70,6 +72,8 @@ export interface ExecaCompatResult {
   readonly code: string | undefined
   /** One-line failure description. */
   readonly shortMessage: string
+  /** Underlying failure message without the command line, when the invocation failed. */
+  readonly originalMessage?: string
 }
 
 /** Child process handle that is also awaitable for its completion result. */
@@ -110,7 +114,9 @@ function resolveStdioOption(option: StdioOption, fallback: 'pipe' | 'ignore' | '
   return option
 }
 
-function killTree(pid: number | undefined, child: ChildProcess, signal: NodeJS.Signals | number | undefined, tree: boolean, detached: boolean): boolean {
+function killTree(
+  pid: number | undefined, child: ChildProcess, signal: NodeJS.Signals | number | undefined, tree: boolean, detached: boolean,
+): boolean {
   if (pid === undefined) return false
   if (tree) {
     if (process.platform === 'win32') {
@@ -121,8 +127,7 @@ function killTree(pid: number | undefined, child: ChildProcess, signal: NodeJS.S
       }
     } else if (detached) {
       try {
-        process.kill(-pid, signal ?? 'SIGTERM')
-        return true
+        return process.kill(-pid, signal ?? 'SIGTERM')
       } catch (_error) {
         // The process group may already be gone; try the direct child below.
       }
@@ -176,7 +181,10 @@ export function execaCompat(file: string, args: readonly string[] = [], options:
       // The child owns its duplicated handle once spawn returned.
     }
   }
-  if (options.stdin === undefined && child.stdin !== null) child.stdin.end()
+  if (child.stdin !== null) {
+    if (options.input !== undefined) child.stdin.end(options.input)
+    else if (options.stdin === undefined) child.stdin.end()
+  }
 
   const bufferOutput = options.buffer !== false
   const numericCap = typeof options.maxBuffer === 'number' ? options.maxBuffer : undefined
@@ -259,8 +267,12 @@ export function execaCompat(file: string, args: readonly string[] = [], options:
         command: commandLine(file, args),
         escapedCommand: commandLine(file, args),
         exitCode,
-        stdout: bufferEncoding ? (bufferOutput ? Buffer.concat(stdoutChunks) : undefined) : (bufferOutput ? decode(Buffer.concat(stdoutChunks), false, stripFinalNewline) : undefined),
-        stderr: bufferEncoding ? (bufferOutput ? Buffer.concat(stderrChunks) : undefined) : (bufferOutput ? decode(Buffer.concat(stderrChunks), false, stripFinalNewline) : undefined),
+        stdout: bufferEncoding
+          ? (bufferOutput ? Buffer.concat(stdoutChunks) : undefined)
+          : (bufferOutput ? decode(Buffer.concat(stdoutChunks), false, stripFinalNewline) : undefined),
+        stderr: bufferEncoding
+          ? (bufferOutput ? Buffer.concat(stderrChunks) : undefined)
+          : (bufferOutput ? decode(Buffer.concat(stderrChunks), false, stripFinalNewline) : undefined),
         failed,
         timedOut,
         isCanceled,
@@ -269,6 +281,7 @@ export function execaCompat(file: string, args: readonly string[] = [], options:
         signal: signalName,
         code: spawnError?.code,
         shortMessage,
+        ...(spawnError === undefined ? {} : { originalMessage: spawnError.message }),
       }
       if (failed && options.reject !== false) {
         const error = Object.assign(spawnError ?? new Error(shortMessage), result)

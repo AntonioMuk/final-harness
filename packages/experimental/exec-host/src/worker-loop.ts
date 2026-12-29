@@ -4,6 +4,7 @@
  * `FileSystem`-aligned `env.files`.
  */
 
+import '@deepseek-ai/dsh-runtime-compat'
 import { constants } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'

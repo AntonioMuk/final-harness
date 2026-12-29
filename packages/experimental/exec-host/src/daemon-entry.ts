@@ -1,5 +1,6 @@
 /** Serve the execution protocol on one provider-owned standard input/output connection. */
 /* v8 ignore file -- subprocess entry; source composition and built-artifact tests exercise it. */
+import '@deepseek-ai/dsh-runtime-compat'
 import { writeSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { parseArgs } from 'node:util'

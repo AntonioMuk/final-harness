@@ -2,9 +2,23 @@
 
 import { tmpdir } from 'node:os'
 import { extname, resolve } from 'node:path'
+/* jscpd:ignore-start -- the GitLab and GitHub runners each ask for their own tool; no package below both providers holds runner code. */
 import { scrubbedParentEnv } from '@deepseek-ai/dsh-subprocess'
-import { execa } from 'execa'
-import { whichCommand } from 'which-command'
+import { execaCompat, whichCommand } from '@deepseek-ai/dsh-runtime-compat'
+
+const EXECA_MIN_NODE_MAJOR = 22
+
+/** Load real execa on supported runtimes, or report that the compatibility runner must be used. */
+async function loadExeca(): Promise<typeof import('execa').execa | undefined> {
+  if (Number(process.versions.node.split('.')[0]) < EXECA_MIN_NODE_MAJOR) return undefined
+  try {
+    return (await import('execa')).execa
+  } catch (_error) {
+    // Runtimes without execa's required syntax or APIs use the compatibility runner.
+    return undefined
+  }
+}
+/* jscpd:ignore-end */
 
 /** Complete output of one `glab` invocation that ran to an exit code. */
 export interface GlabOutput {
@@ -80,18 +94,22 @@ export function glabRunner(config: GlabConfig): GlabRunner {
     if (process.platform === 'win32' && await absentOnWindows(config.glabCommand, env, cwd)) {
       throw new GlabMissingError(`glab was not found: ${config.glabCommand}`)
     }
-    const result = await execa(config.glabCommand, args, {
+    const options = {
       env,
       extendEnv: false,
       cwd,
       ...input === undefined ? { stdin: 'ignore' as const } : { input },
-      reject: false,
+      reject: false as const,
       timeout: config.timeoutMs,
       cancelSignal: signal,
       maxBuffer: config.maxOutputBytes,
       // A raw file read prints the file's bytes, whose final newline is content.
       stripFinalNewline: false,
-    })
+    }
+    const execa = await loadExeca()
+    const result = execa === undefined
+      ? await execaCompat(config.glabCommand, args, options)
+      : await execa(config.glabCommand, args, options)
     const command = ['glab', ...args.slice(0, 1)].join(' ')
     if (result.isCanceled) throw signal.reason
     if (result.timedOut) throw new GlabTimeoutError(`${command} timed out after ${config.timeoutMs}ms`)
@@ -102,7 +120,11 @@ export function glabRunner(config: GlabConfig): GlabRunner {
       if (result.code === 'ENOENT') throw new GlabMissingError(`glab was not found: ${config.glabCommand}`)
       throw new GlabUnavailableError(`glab could not start: ${String(result.originalMessage)}`)
     }
-    return { exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }
+    /* jscpd:ignore-start -- the GitLab and GitHub runners normalize their CLI output independently. */
+    const stdout = typeof result.stdout === 'string' ? result.stdout : result.stdout?.toString('utf8') ?? ''
+    const stderr = typeof result.stderr === 'string' ? result.stderr : result.stderr?.toString('utf8') ?? ''
+    return { exitCode: result.exitCode, stdout, stderr }
+    /* jscpd:ignore-end */
   }
 }
 

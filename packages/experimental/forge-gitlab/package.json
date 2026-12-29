@@ -32,12 +32,12 @@
     "directory": "packages/experimental/forge-gitlab"
   },
   "dependencies": {
+    "@deepseek-ai/dsh-runtime-compat": "workspace:*",
     "@deepseek-ai/dsh-timeout": "workspace:*",
     "@deepseek-ai/dsh-util-values": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
     "diff": "^9.0.0",
     "execa": "^10.0.1",
-    "which-command": "^0.1.0",
     "p-limit": "7.3.3",
     "zod": "4.6.6"
   },

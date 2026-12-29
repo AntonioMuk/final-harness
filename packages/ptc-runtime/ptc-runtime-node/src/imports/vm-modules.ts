@@ -1,13 +1,13 @@
 /** Adapt runner-local import decisions to Node's VM module callbacks. */
-import { resolveModuleUrl } from '@deepseek-ai/dsh-runtime-compat'
 import * as vm from 'node:vm'
 import { readFile } from 'node:fs/promises'
 import { dirname, extname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { types } from 'node:util'
-import { registerHooks, type ImportAttributes, type ResolveFnOutput } from 'node:module'
+import type { ImportAttributes, ResolveFnOutput } from 'node:module'
 import type { ProgramImportHandler } from '../evaluators/types.ts'
 import { disabledImportError } from '../node-api-policy.ts'
+import { defaultImportModuleDynamically, resolveImportModule } from '../vm-compat.ts'
 import { ImportEvaluationEndedError } from './evaluation-ended.ts'
 
 /* v8 ignore next 4 -- Typed decisions exhaust this union; the standalone child cannot depend on built workspace packages. */
@@ -42,7 +42,7 @@ export class VmModuleImportLoader {
   private closed = false
   // Keep resolved URLs on Node's loader even when this file's importer transforms import().
   private readonly nativeImport = vm.compileFunction('return import(url, { with: attributes })', ['url', 'attributes'], {
-    importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
+    importModuleDynamically: defaultImportModuleDynamically<ReturnType<typeof vm.compileFunction>>(),
   }) as (url: string, attributes: ImportAttributes) => Promise<unknown>
 
   /**
@@ -122,7 +122,7 @@ export class VmModuleImportLoader {
       /* v8 ignore next -- The runner supplies the closed ProgramImportResult union. */
       default: return assertNever(result)
     }
-    const resolved = resolveImport(specifier, referrer)
+    const resolved = resolveImportModule(specifier, referrer)
     const url = new URL(resolved.url)
     if (isSourceModule(url, resolved.format)) {
       if (Object.keys(attributes).length) throw new TypeError(`PTC ESM imports do not accept import attributes: ${url.href}`)
@@ -168,7 +168,7 @@ export class VmModuleImportLoader {
         meta.filename = filename
         meta.dirname = dirname(filename)
         meta.main = false
-        meta.resolve = (specifier: string) => resolveImport(specifier, url.href).url
+        meta.resolve = (specifier: string) => resolveImportModule(specifier, url.href).url
       },
       importModuleDynamically: this.callback(url.href),
     }) }
@@ -190,6 +190,7 @@ export class VmModuleImportLoader {
 
   private async dependencies(module: vm.Module): Promise<ModuleRecord[]> {
     if (module instanceof SourceModule) {
+      if (!('moduleRequests' in module)) throw new Error('PTC importHandler requires Node 22.15 or newer')
       const dependencies = await Promise.all(module.moduleRequests.map(async (request) => {
         const result = await this.request(request.specifier, module.identifier, request.attributes, request.phase, true)
         return 'namespace' in result ? this.module(result.namespace) : result
@@ -216,22 +217,6 @@ export class VmModuleImportLoader {
     this.modules.set(exports, record)
     return record
   }
-}
-
-/** Resolve with the native loader's conditions and flags while retaining the importing filename. */
-function resolveImport(specifier: string, parentURL: string): ResolveFnOutput {
-  const marker = 'dsh-ptc:resolve'
-  let format: ResolveFnOutput['format']
-  const hooks = registerHooks({
-    resolve(request, context, nextResolve) {
-      if (request !== marker) return nextResolve(request, context)
-      const resolved = nextResolve(specifier, { ...context, parentURL })
-      format = resolved.format
-      return resolved
-    },
-  })
-  try { return { url: resolveModuleUrl(marker, import.meta.url), format } }
-  finally { hooks.deregister() }
 }
 
 /** Explicit file ESM stays in the evaluator; other formats retain Node's loader. */

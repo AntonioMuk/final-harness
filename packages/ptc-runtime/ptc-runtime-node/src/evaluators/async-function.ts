@@ -1,7 +1,8 @@
 /** Strict async-function-body evaluation with host bindings as parameters. */
 import { resolve } from 'node:path'
-import { compileFunction, constants } from 'node:vm'
+import { compileFunction } from 'node:vm'
 import { ModuleHooksImportLoader } from '../imports/module-hooks.ts'
+import { defaultImportModuleDynamically } from '../vm-compat.ts'
 import type { ProgramEvaluator, ProgramEvaluatorOptions } from './types.ts'
 
 type AsyncProgram = (...args: unknown[]) => Promise<unknown>
@@ -25,9 +26,10 @@ export function createAsyncFunctionEvaluator(options: ProgramEvaluatorOptions): 
       let fn: AsyncProgram
       if (imports === undefined) fn = new AsyncFunction(...Object.keys(globals), body)
       else {
-        const sourceUrl = imports.forFile(resolve(process.cwd(), 'ptc-program.js'))
+        const filename = resolve(process.cwd(), 'ptc-program.js')
+        const sourceUrl = imports.forFile(filename)
         const factory = compileFunction('return new (async () => {}).constructor(...args)', ['args'], {
-          filename: sourceUrl, importModuleDynamically: constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
+          filename: sourceUrl, importModuleDynamically: defaultImportModuleDynamically<ReturnType<typeof compileFunction>>(filename),
         }) as (args: string[]) => AsyncProgram
         // V8 caches constructor bodies across callers; each evaluator and filename needs a distinct source URL.
         fn = factory([...Object.keys(globals), `${body}\n//# sourceURL=${sourceUrl}`])

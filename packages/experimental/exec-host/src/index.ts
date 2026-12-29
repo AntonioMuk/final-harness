@@ -7,6 +7,7 @@
  * execution hosts; each run of a definition names the handle it runs in.
  */
 
+import '@deepseek-ai/dsh-runtime-compat'
 import { Context, Service } from '@deepseek-ai/cordis'
 import schema from '@deepseek-ai/schemastery'
 import { isAbsolute } from 'node:path'
