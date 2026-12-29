@@ -267,7 +267,7 @@ export function getSystemErrorMessage(errno: number): string {
 }
 
 /**
- * Erase TypeScript syntax with the runtime's own stripper, or with esbuild on Node releases that lack it.
+ * Erase TypeScript syntax with the runtime's own stripper, or a pure-JavaScript stripper on Node releases that lack it.
  * @param source - TypeScript source text.
  * @returns JavaScript text with type-only syntax removed.
  */
@@ -275,12 +275,22 @@ export function stripTypeScriptTypes(source: string): string {
   const moduleBuiltin = requireBuiltin('node:module') as { stripTypeScriptTypes?: (source: string) => string }
   if (typeof moduleBuiltin.stripTypeScriptTypes === 'function') return moduleBuiltin.stripTypeScriptTypes(source)
   try {
-    const esbuild = requireBuiltin('esbuild') as {
-      transformSync: (input: string, options: { loader: string; format: string; target: string }) => { code: string }
+    const sucrase = requireBuiltin('sucrase') as {
+      transform: (input: string, options: { transforms: string[]; disableESTransforms: boolean }) => { code: string }
     }
-    return esbuild.transformSync(source, { loader: 'ts', format: 'esm', target: 'node16' }).code
-  } catch (error) {
-    throw new Error(`TypeScript stripping requires Node 22.13 or newer, or an installed esbuild: ${String(error)}`, { cause: error })
+    return sucrase.transform(source, { transforms: ['typescript'], disableESTransforms: true }).code
+  } catch (sucraseError) {
+    try {
+      const esbuild = requireBuiltin('esbuild') as {
+        transformSync: (input: string, options: { loader: string; format: string; target: string }) => { code: string }
+      }
+      return esbuild.transformSync(source, { loader: 'ts', format: 'esm', target: 'node16' }).code
+    } catch (esbuildError) {
+      throw new Error(
+        `TypeScript stripping failed: sucrase: ${String(sucraseError)}; esbuild: ${String(esbuildError)}`,
+        { cause: esbuildError },
+      )
+    }
   }
 }
 
