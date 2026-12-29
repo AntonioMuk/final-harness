@@ -315,7 +315,7 @@ export async function runProfilePnpm(
   const logHandle = await open(logPath, 'wx', 0o600)
   // Node 16 FileHandle exposes no Symbol.asyncDispose; wrap it so `await using` closes on every path.
   await using log = {
-    write: (data: string | Buffer) => logHandle.write(data),
+    write: (data: string | Buffer) => logHandle.write(typeof data === 'string' ? Buffer.from(data, 'utf8') : data),
     close: () => logHandle.close(),
     [Symbol.asyncDispose]: () => logHandle.close(),
   }
