@@ -33,6 +33,7 @@ export class InspectorEndpoint {
   private readonly ingestServer: WebSocketServer
   private readonly cdpSessions = new Map<WebSocket, CdpSession>()
   private readonly ingestConnections = new Map<WebSocket, SourceConnection>()
+  private readonly connections = new Set<Duplex>()
 
   private readonly stallViewer: StallViewer
 
@@ -98,7 +99,8 @@ export class InspectorEndpoint {
       closeWebSocketServer(this.ingestServer),
       new Promise<void>((resolve) => {
         server.close(() => { resolve() })
-        server.closeAllConnections()
+        if (typeof server.closeAllConnections === 'function') server.closeAllConnections()
+        else for (const socket of this.connections) socket.destroy()
       }),
     ])
   }
@@ -270,6 +272,10 @@ export class InspectorEndpoint {
 
   private createServer(): Server {
     const server = createServer((request, response) => { this.handleHttp(request, response) })
+    server.on('connection', (socket) => {
+      this.connections.add(socket)
+      socket.once('close', () => { this.connections.delete(socket) })
+    })
     server.on('upgrade', (request, socket, head) => { this.handleUpgrade(request, socket, head) })
     return server
   }

@@ -33,6 +33,7 @@
     "@deepseek-ai/cordis": "workspace:~"
   },
   "dependencies": {
+    "@deepseek-ai/dsh-runtime-compat": "workspace:*",
     "undici": "8.12.4"
   },
   "devDependencies": {

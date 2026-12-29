@@ -1,4 +1,5 @@
 /** Worker Thread entry that parses one fetched index body and posts the result to its parent. */
+import '@deepseek-ai/dsh-runtime-compat'
 import { parentPort, workerData } from 'node:worker_threads'
 import { parseIndexBody, type IndexParseRequest } from './parse.ts'
 

@@ -450,13 +450,12 @@ export class WebServer extends Service {
   private readonly upgrades = new Map<string, WebUpgradeRoute>()
   private readonly upgradedSockets = new Set<Duplex>()
   /**
-   * Raw connections of a TLS listener, held until they close. A TLS connection
-   * joins closeAllConnections()'s table only once its handshake completes, so a
-   * socket still handshaking — or one whose peer never sends a ClientHello —
-   * would otherwise keep `close()` waiting on the TLS handshake timeout. Empty
-   * for the plain listener, whose connections closeAllConnections() reaches.
+   * Raw TCP connections of the listener, held until they close. Node 18.2's
+   * `closeAllConnections` includes established connections; Node 16 lacks it
+   * and needs these sockets destroyed to release `close()`, including a TLS
+   * connection still handshaking whose peer never sends a ClientHello.
    */
-  private readonly tlsConnections = new Set<Duplex>()
+  private readonly connections = new Set<Duplex>()
   private readonly indexTaps: ((html: string) => string)[] = []
   private fallback: WebFallback | undefined
   private server!: Server
@@ -677,11 +676,11 @@ export class WebServer extends Service {
         } catch (error) {
           throw new Error(`webserver: tls.certFile ${certFile} and tls.keyFile ${keyFile} are not a usable certificate and key pair: ${error instanceof Error ? error.message : String(error)}`)
         }
-        this.server.on('connection', (socket) => {
-          this.tlsConnections.add(socket)
-          socket.once('close', () => { this.tlsConnections.delete(socket) })
-        })
       }
+      this.server.on('connection', (socket) => {
+        this.connections.add(socket)
+        socket.once('close', () => { this.connections.delete(socket) })
+      })
       this.server.on('upgrade', (req, socket, head) => {
         const onError = (error: Error): void => {
           this.ctx.logger.warn(error)
@@ -754,12 +753,14 @@ export class WebServer extends Service {
         const serverClosed = new Promise<void>((resolve) => {
           this.server.close(() => { resolve() })
         })
-        this.server.closeAllConnections()
-        const socketsClosed = [...this.upgradedSockets, ...this.tlsConnections].map(socket => new Promise<void>((resolve) => {
+        if (typeof this.server.closeAllConnections === 'function') this.server.closeAllConnections()
+        else for (const socket of this.connections) socket.destroy()
+        const closed = [...new Set<Duplex>([...this.upgradedSockets, ...this.connections])].map(socket => new Promise<void>((resolve) => {
+          if (socket.destroyed) { resolve(); return }
           socket.once('close', () => { resolve() })
           socket.destroy()
         }))
-        await Promise.all([serverClosed, ...socketsClosed])
+        await Promise.all([serverClosed, ...closed])
       }
     }, 'webServer.listen')
   }

@@ -572,3 +572,58 @@ index 2dcaacb3fc..da59351c6e 100644
 +const values = JSON.parse(__dshReadFileSync(new URL("./data/zai.json", import.meta.url), "utf8"));
  import { flattenChatModelCatalog, flattenClassifierModelCatalog, flattenImageModelCatalog } from "../model-catalog.js";
  export const ZAI_MODELS = flattenChatModelCatalog("zai", values);
+diff --git a/dist/auth/oauth/callback-server.js b/dist/auth/oauth/callback-server.js
+--- a/dist/auth/oauth/callback-server.js
++++ b/dist/auth/oauth/callback-server.js
+@@ -80,6 +80,11 @@
+             }
+         })();
+     });
++    const connections = new Set();
++    server.on("connection", (socket) => {
++        connections.add(socket);
++        socket.once("close", () => connections.delete(socket));
++    });
+     await new Promise((resolve, reject) => {
+         server.once("error", reject);
+         server.listen(options.port, options.host, () => {
+@@ -113,7 +118,11 @@
+             // sent a request (a preconnect or a spare keep-alive socket), and Node does not count it as idle.
+             // It stays attached to this server, so the callback of a later login on the same port can arrive
+             // here and fail with "State mismatch.". The callback page has been sent by now, so drop them all.
+-            server.closeAllConnections();
++            if (typeof server.closeAllConnections === "function")
++                server.closeAllConnections();
++            else
++                for (const socket of connections)
++                    socket.destroy();
+         },
+     };
+ }
+--- a/dist/auth/oauth/openai-chatgpt.js
++++ b/dist/auth/oauth/openai-chatgpt.js
+@@ -99,6 +99,11 @@
+                 sendHtml(response, 500, oauthErrorHtml("Internal error while processing the callback."));
+             }
+         });
++        server.connections = new Set();
++        server.on("connection", (socket) => {
++            server.connections.add(socket);
++            socket.once("close", () => server.connections.delete(socket));
++        });
+         server.once("error", reject);
+         server.listen(CALLBACK_PORT, CALLBACK_HOST, () => {
+             server.removeListener("error", reject);
+@@ -246,7 +251,11 @@
+         // sent a request (a preconnect or a spare keep-alive socket), and Node does not count it as idle.
+         // It stays attached to this server, so the callback of a later login on the same port can arrive
+         // here and fail with "OAuth state mismatch". The callback page has been sent by now, so drop them all.
+-        callback.server.closeAllConnections();
++        if (typeof callback.server.closeAllConnections === "function")
++            callback.server.closeAllConnections();
++        else
++            for (const socket of callback.server.connections)
++                socket.destroy();
+     }
+ }
+ export const openaiChatGPTOAuth = {

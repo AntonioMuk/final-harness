@@ -1,6 +1,8 @@
 /** Shared compatibility helpers and runtime installation for Node 16 / Electron 22 Hosts. */
 
-export { fetch, FormData, Headers, Request, Response } from 'undici'
+export {
+  Agent, fetch, FormData, getGlobalDispatcher, Headers, Pool, ProxyAgent, Request, Response, setGlobalDispatcher,
+} from 'undici'
 export { Blob } from 'node:buffer'
 export {
   aborted,

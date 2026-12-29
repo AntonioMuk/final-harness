@@ -1,5 +1,6 @@
 /** Node Worker bootstrap for the experimental Inspector. */
 
+import '@deepseek-ai/dsh-runtime-compat'
 import { MessagePort, parentPort, workerData } from 'node:worker_threads'
 import type { InspectorWorkerBoot, InspectorWorkerControl } from '../shared/bridge/messages/control.ts'
 import { parseInspectorHostControl, parseInspectorWorkerConfig } from '../shared/bridge/control-codec.ts'

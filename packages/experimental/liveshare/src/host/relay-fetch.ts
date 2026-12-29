@@ -28,6 +28,21 @@ export interface RelayTransport {
 /** The plain global fetch, captured before a test can replace it. */
 const plainFetch = globalThis.fetch
 
+type UndiciFetch = typeof import('undici').fetch
+let undiciFetch: Promise<UndiciFetch> | undefined
+
+/** Load the runtime's undici fetch, falling back to the Node 16-compatible copy carried by runtime-compat. */
+function loadUndiciFetch(): Promise<UndiciFetch> {
+  if (undiciFetch === undefined) {
+    undiciFetch = import('undici').then(module => module.fetch, async () => {
+      const specifier: string = '@deepseek-ai/dsh-runtime-compat'
+      const compat: { readonly fetch: UndiciFetch } = await import(specifier)
+      return compat.fetch
+    })
+  }
+  return undiciFetch
+}
+
 /**
  * Resolve one proxy setting from the process environment.
  * @param name - environment variable name.
@@ -59,7 +74,7 @@ export function createRelayTransport(environment: RelayEnvironment = processRela
         return await (globalThis.fetch(input, init as globalThis.RequestInit) as Promise<Response>)
       }
       return await runRelayH2Scoped(async () => {
-        const { fetch } = await import('undici')
+        const fetch = await loadUndiciFetch()
         // proxy-exempt: createRouteDispatcher routes by the resolved proxy policy.
         return await fetch(input, { ...init, dispatcher: await relayDispatcher() })
       })

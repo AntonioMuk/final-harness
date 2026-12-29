@@ -22,6 +22,20 @@ import {
 /** The active policy, or `undefined` until one is installed. Process-wide, like the dispatcher it tracks. */
 let active: ProxyPolicy | undefined
 
+type UndiciModule = typeof import('undici')
+let undiciModule: Promise<UndiciModule> | undefined
+
+/** Load the runtime's undici, falling back to the Node 16-compatible copy carried by runtime-compat. */
+function loadUndici(): Promise<UndiciModule> {
+  if (undiciModule === undefined) {
+    undiciModule = import('undici').catch(async () => {
+      const specifier: string = '@deepseek-ai/dsh-runtime-compat'
+      return await import(specifier) as UndiciModule
+    })
+  }
+  return undiciModule
+}
+
 /**
  * The proxy environment as the user exported it, or `undefined` when no policy is installed.
  *
@@ -160,7 +174,7 @@ function writeProxyEnv(values: Readonly<Record<string, string | undefined>>): ()
  * @returns the dispatcher to install, owning every per-origin agent its factory created.
  */
 async function createPolicyDispatcher(policy: ProxyPolicy, options: DispatcherOptions = {}): Promise<Dispatcher> {
-  const { Agent, Pool, ProxyAgent } = await import('undici')
+  const { Agent, Pool, ProxyAgent } = await loadUndici()
   // The HTTP/2 choice is the caller's: undici enables it by default, and a caller that cannot
   // tolerate an idle h2 session's informational `UND_ERR_INFO` error passes `allowH2: false`
   // instead of changing the process-wide default for every other outbound request.
@@ -214,7 +228,7 @@ async function installGlobalProxy(policy: ProxyPolicy, options: DispatcherOption
     // user's own values return for the window and the outer install's come back when it ends. An
     // install underneath that proxied nothing published nothing, and there is nothing to put back.
     const restoreEnv = inheritedProxyEnv === undefined ? undefined : writeProxyEnv(inheritedProxyEnv)
-    const undici = await import('undici')
+    const undici = await loadUndici()
     const previous = undici.getGlobalDispatcher()
     const direct = new undici.Agent(h2Options(options))
     undici.setGlobalDispatcher(direct)
@@ -229,7 +243,7 @@ async function installGlobalProxy(policy: ProxyPolicy, options: DispatcherOption
     }
   }
   const restoreEnv = applyPolicyEnv(policy)
-  const { getGlobalDispatcher, setGlobalDispatcher } = await import('undici')
+  const { getGlobalDispatcher, setGlobalDispatcher } = await loadUndici()
   const previousDispatcher = getGlobalDispatcher()
   const previousInstalled = installed
   const agent = await createPolicyDispatcher(policy, options)
@@ -345,7 +359,7 @@ export async function createRouteDispatcher(
   const { policy } = resolveProxyPolicy(env)
   const dispatcher = policy.source === 'none'
     ? await (async () => {
-      const { Agent } = await import('undici')
+      const { Agent } = await loadUndici()
       return new Agent(h2Options(options))
     })()
     : await createPolicyDispatcher(policy, options)

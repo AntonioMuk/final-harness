@@ -3,8 +3,13 @@
 import { Blob as NodeBlob } from 'node:buffer'
 import { AsyncLocalStorage, AsyncResource } from 'node:async_hooks'
 import { webcrypto } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { Duplex, Readable, Writable, type ReadableOptions } from 'node:stream'
 import * as streamWeb from 'node:stream/web'
+import { fileURLToPath } from 'node:url'
 import { fetch, FormData, Headers, Request, Response } from 'undici'
+import { parseEnv } from './env.ts'
 import { anySignal, getBuiltinModule, mapGroupBy, structuredClone, toSorted, withResolvers } from './helpers.ts'
 
 type GlobalWithCompatibility = typeof globalThis & {
@@ -57,6 +62,187 @@ class DOMExceptionPolyfill extends Error {
 function defineMissing(target: object, key: string, value: unknown): void {
   if (typeof Object.getOwnPropertyDescriptor(target, key)?.value === 'function') return
   Object.defineProperty(target, key, { configurable: true, writable: true, value })
+}
+
+function nodeReadableToWeb(nodeReadable: Readable): streamWeb.ReadableStream<unknown> {
+  const iterator = nodeReadable[Symbol.asyncIterator]()
+  return new streamWeb.ReadableStream<unknown>({
+    async pull(controller): Promise<void> {
+      try {
+        const { value, done } = await iterator.next()
+        if (done) controller.close()
+        else controller.enqueue(value)
+      } catch (error) {
+        controller.error(error)
+      }
+    },
+    async cancel(reason): Promise<void> {
+      await iterator.return?.(reason)
+      if (!nodeReadable.destroyed) nodeReadable.destroy()
+    },
+  })
+}
+
+function nodeWritableToWeb(nodeWritable: Writable): streamWeb.WritableStream<unknown> {
+  return new streamWeb.WritableStream<unknown>({
+    write(chunk): Promise<void> {
+      return new Promise<void>((resolveWrite, rejectWrite) => {
+        let settled = false
+        function cleanup(): void {
+          nodeWritable.off('drain', onDrain)
+          nodeWritable.off('error', onError)
+        }
+        function finish(error: Error | null): void {
+          if (settled) return
+          settled = true
+          cleanup()
+          if (error === null) resolveWrite()
+          else rejectWrite(error)
+        }
+        function onDrain(): void { finish(null) }
+        function onError(error: Error): void { finish(error) }
+        const accepted = nodeWritable.write(chunk, (error?: Error | null) => {
+          if (error !== undefined && error !== null) finish(error)
+          else if (accepted) finish(null)
+        })
+        if (!accepted) {
+          nodeWritable.once('drain', onDrain)
+          nodeWritable.once('error', onError)
+        }
+      })
+    },
+    close(): Promise<void> {
+      return new Promise<void>((resolveClose, rejectClose) => {
+        let settled = false
+        function cleanup(): void { nodeWritable.off('error', onError) }
+        function finish(error: Error | null): void {
+          if (settled) return
+          settled = true
+          cleanup()
+          if (error === null) resolveClose()
+          else rejectClose(error)
+        }
+        function onError(error: Error): void { finish(error) }
+        nodeWritable.once('error', onError)
+        nodeWritable.end(() => { finish(null) })
+      })
+    },
+    abort(reason: unknown): void {
+      if (!nodeWritable.destroyed) nodeWritable.destroy(reason instanceof Error ? reason : undefined)
+    },
+  })
+}
+
+function duplexToWeb(duplex: Duplex): {
+  readonly readable: streamWeb.ReadableStream<unknown>
+  readonly writable: streamWeb.WritableStream<unknown>
+} {
+  return { readable: nodeReadableToWeb(duplex), writable: nodeWritableToWeb(duplex) }
+}
+
+function readableFromWeb(webReadable: AsyncIterable<unknown>, options?: ReadableOptions): Readable {
+  return Readable.from(webReadable, options)
+}
+
+function installStreamCompatibility(): void {
+  defineMissing(Readable, 'fromWeb', readableFromWeb)
+  defineMissing(Readable, 'toWeb', nodeReadableToWeb)
+  defineMissing(Writable, 'toWeb', nodeWritableToWeb)
+  defineMissing(Duplex, 'toWeb', duplexToWeb)
+}
+
+interface FileCompatibilityOptions {
+  readonly type?: string
+  readonly endings?: 'transparent' | 'native'
+  readonly lastModified?: number
+}
+
+type FileSource = ConstructorParameters<typeof NodeBlob>[0][number]
+
+class FileCompatibility extends NodeBlob {
+  readonly name: string
+  readonly lastModified: number
+
+  constructor(parts: readonly FileSource[], name: string, options: FileCompatibilityOptions = {}) {
+    super([...parts], options)
+    this.name = String(name)
+    this.lastModified = typeof options.lastModified === 'number' ? options.lastModified : Date.now()
+  }
+
+  get [Symbol.toStringTag](): string {
+    return 'File'
+  }
+}
+
+class CompressionStreamCompatibility {
+  readonly readable: streamWeb.ReadableStream<unknown>
+  readonly writable: streamWeb.WritableStream<unknown>
+
+  constructor(format: string) {
+    const transform = compressionTransform(format, false)
+    this.readable = nodeReadableToWeb(transform)
+    this.writable = nodeWritableToWeb(transform)
+  }
+}
+
+class DecompressionStreamCompatibility {
+  readonly readable: streamWeb.ReadableStream<unknown>
+  readonly writable: streamWeb.WritableStream<unknown>
+
+  constructor(format: string) {
+    const transform = compressionTransform(format, true)
+    this.readable = nodeReadableToWeb(transform)
+    this.writable = nodeWritableToWeb(transform)
+  }
+}
+
+function compressionTransform(format: string, decompress: boolean): Duplex {
+  const zlibModule = getBuiltinModule<{
+    createGzip: () => Duplex
+    createGunzip: () => Duplex
+    createDeflate: () => Duplex
+    createInflate: () => Duplex
+    createDeflateRaw: () => Duplex
+    createInflateRaw: () => Duplex
+  }>('node:zlib')
+  if (zlibModule === undefined) throw new Error('runtime-compat: node:zlib is unavailable')
+  switch (format) {
+    case 'gzip': return decompress ? zlibModule.createGunzip() : zlibModule.createGzip()
+    case 'deflate': return decompress ? zlibModule.createInflate() : zlibModule.createDeflate()
+    case 'deflate-raw': return decompress ? zlibModule.createInflateRaw() : zlibModule.createDeflateRaw()
+    default: throw new TypeError(`Unsupported compression format: ${format}`)
+  }
+}
+
+function installWebCompressionCompatibility(globals: GlobalWithCompatibility): void {
+  defineMissing(globals, 'CompressionStream', CompressionStreamCompatibility)
+  defineMissing(globals, 'DecompressionStream', DecompressionStreamCompatibility)
+}
+
+function installProcessCompatibility(): void {
+  if (typeof Reflect.get(process, 'loadEnvFile') === 'function') return
+  defineMissing(process, 'loadEnvFile', function loadEnvFile(path: string | URL = '.env'): void {
+    const filename = path instanceof URL ? fileURLToPath(path) : resolve(path)
+    const values = parseEnv(readFileSync(filename, 'utf8'))
+    for (const [name, value] of Object.entries(values)) {
+      if (process.env[name] === undefined) process.env[name] = value
+    }
+  })
+}
+
+function installBuiltinModuleCompatibility(): void {
+  const osModule = getBuiltinModule<{ availableParallelism?: () => number; cpus: () => unknown[] }>('node:os')
+  if (osModule !== undefined && typeof osModule.availableParallelism !== 'function') {
+    defineMissing(osModule, 'availableParallelism', () => osModule.cpus().length)
+  }
+  const cryptoModule = getBuiltinModule<{
+    getRandomValues?: (array: ArrayBufferView) => ArrayBufferView
+    webcrypto?: { getRandomValues(array: ArrayBufferView): ArrayBufferView }
+  }>('node:crypto')
+  if (cryptoModule !== undefined && typeof cryptoModule.getRandomValues !== 'function' && cryptoModule.webcrypto !== undefined) {
+    const { webcrypto: webCrypto } = cryptoModule
+    defineMissing(cryptoModule, 'getRandomValues', (array: ArrayBufferView) => webCrypto.getRandomValues(array))
+  }
 }
 
 function installUrlCompatibility(): void {
@@ -262,11 +448,16 @@ export function installRuntimeCompatibility(): void {
   defineMissing(globals, 'Blob', NodeBlob)
   defineMissing(globals, 'structuredClone', structuredClone)
   defineMissing(globals, 'DOMException', DOMExceptionPolyfill)
+  defineMissing(globals, 'File', FileCompatibility)
   if (Object.getOwnPropertyDescriptor(globals, 'crypto')?.value === undefined) {
     Object.defineProperty(globals, 'crypto', { configurable: true, writable: true, value: webcrypto })
   }
   installWebStreamsCompatibility(globals)
+  installWebCompressionCompatibility(globals)
+  installStreamCompatibility()
   installUrlCompatibility()
+  installProcessCompatibility()
+  installBuiltinModuleCompatibility()
   if (Reflect.get(Symbol, 'dispose') === undefined) {
     Object.defineProperty(Symbol, 'dispose', { configurable: true, writable: true, value: Symbol.for('Symbol.dispose') })
   }

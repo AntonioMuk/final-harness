@@ -13,6 +13,21 @@ import type { Response } from 'undici'
 import { classifyTransportFailure } from './transport-failure.ts'
 import { classifyContentType, decoderForCharset, isSameOrigin, parseCharset, validateFetchUrl } from './policy.ts'
 
+type UndiciFetch = (input: string | URL, init?: Parameters<typeof import('undici').fetch>[1]) => Promise<Response>
+let undiciFetch: Promise<UndiciFetch> | undefined
+
+/** Load the runtime's undici fetch, falling back to the Node 16-compatible copy carried by runtime-compat. */
+function loadUndiciFetch(): Promise<UndiciFetch> {
+  if (undiciFetch === undefined) {
+    undiciFetch = import('undici').then(module => module.fetch, async () => {
+      const specifier: string = '@deepseek-ai/dsh-runtime-compat'
+      const compat: { readonly fetch: UndiciFetch } = await import(specifier)
+      return compat.fetch
+    })
+  }
+  return undiciFetch
+}
+
 /** Resolved provider limits (the plugin's schemastery Config supplies defaults). */
 export interface HttpFetchLimits {
   /** Maximum response body size in bytes (read is aborted past this). */
@@ -117,7 +132,7 @@ export class HttpFetchProvider implements WebFetchProvider {
     }
     try {
       // Keep the Node-only transport out of browser-worker startup; a real request loads it here.
-      const { fetch } = await import('undici')
+      const fetch = await loadUndiciFetch()
       return await fetch(url, { method: 'GET', redirect: 'manual', headers, signal })
     } catch (error: unknown) {
       throw translateAbortOrNetwork(error, signal)

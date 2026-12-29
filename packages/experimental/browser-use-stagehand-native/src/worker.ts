@@ -1,5 +1,6 @@
 /** Isolated browser runtime configures native inference in Stagehand's extension. */
 
+import '@deepseek-ai/dsh-runtime-compat'
 import { parentPort, workerData } from 'node:worker_threads'
 import { z } from 'zod'
 import { browserInputs, openNativeBrowser, stagehandModelSchema } from './native.ts'

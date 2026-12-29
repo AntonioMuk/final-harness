@@ -101,8 +101,10 @@ interface Expiring<T> {
 
 async function sizeOf(path: string): Promise<number> {
   let total = 0
-  for (const entry of await readdir(path, { withFileTypes: true, recursive: true })) {
-    if (entry.isFile()) total += (await stat(join(entry.parentPath, entry.name))).size
+  for (const entry of await readdir(path, { withFileTypes: true })) {
+    const entryPath = join(path, entry.name)
+    if (entry.isDirectory()) total += await sizeOf(entryPath)
+    else if (entry.isFile()) total += (await stat(entryPath)).size
   }
   return total
 }
