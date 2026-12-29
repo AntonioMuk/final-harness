@@ -1,6 +1,7 @@
 /** Install Node 16 / Electron 22 runtime compatibility globals from the shared toolkit. */
 
 import { Blob as NodeBlob } from 'node:buffer'
+import { AsyncLocalStorage, AsyncResource } from 'node:async_hooks'
 import { webcrypto } from 'node:crypto'
 import * as streamWeb from 'node:stream/web'
 import { fetch, FormData, Headers, Request, Response } from 'undici'
@@ -237,6 +238,16 @@ function installCollectionCompatibility(): void {
   defineMissing(Uint8Array.prototype, 'toHex', function toHex(this: Uint8Array): string { return bytesToHex(this) })
 }
 
+function installAsyncLocalStorageCompatibility(): void {
+  if (Object.hasOwn(AsyncLocalStorage, 'bind')) return
+  Object.defineProperty(AsyncLocalStorage, 'bind', {
+    configurable: true,
+    writable: true,
+    value: <Func extends (this: unknown, ...args: never[]) => unknown>(fn: Func): Func =>
+      Reflect.apply(AsyncResource.bind, AsyncResource, [fn]) as Func,
+  })
+}
+
 /**
  * Install shared polyfills for APIs missing from Node 16 / Electron 22.
  * Existing native implementations always win.
@@ -270,4 +281,5 @@ export function installRuntimeCompatibility(): void {
   defineMissing(Map, 'groupBy', mapGroupBy)
   defineMissing(process, 'getBuiltinModule', getBuiltinModule)
   installCollectionCompatibility()
+  installAsyncLocalStorageCompatibility()
 }
