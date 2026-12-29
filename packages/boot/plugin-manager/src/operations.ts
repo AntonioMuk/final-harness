@@ -312,7 +312,13 @@ export async function runProfilePnpm(
   await mkdir(logRoot, { recursive: true, mode: 0o700 })
   const logDir = await mkdtemp(join(logRoot, 'operation-'))
   const logPath = join(logDir, 'pnpm.log')
-  await using log = await open(logPath, 'wx', 0o600)
+  const logHandle = await open(logPath, 'wx', 0o600)
+  // Node 16 FileHandle exposes no Symbol.asyncDispose; wrap it so `await using` closes on every path.
+  await using log = {
+    write: (data: string | Buffer) => logHandle.write(data),
+    close: () => logHandle.close(),
+    [Symbol.asyncDispose]: () => logHandle.close(),
+  }
   if (active !== undefined) {
     await log.write(active)
     await log.close()
@@ -333,7 +339,12 @@ export async function runProfilePnpm(
       output = output.subarray(output.length - options.outputBytes)
     }
   }
-  const environment = { ...(options.execution === 'cli' ? process.env : scrubbedParentEnv()), ...options.env }
+  const environment = {
+    ...(options.execution === 'cli' ? process.env : scrubbedParentEnv()),
+    // Profiles are workspace roots; pnpm 8 requires this setting before adding dependencies there.
+    npm_config_ignore_workspace_root_check: 'true',
+    ...options.env,
+  }
   const restore = async (): Promise<void> => {
     for (const file of savedFiles) {
       if (file.text === undefined) await rm(file.path, { force: true })

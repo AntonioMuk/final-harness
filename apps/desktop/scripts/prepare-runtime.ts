@@ -77,9 +77,15 @@ async function main(): Promise<void> {
     mkdirSync(primaryRoot, { recursive: true })
     const desktopVersion = (JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8')) as { version: string }).version
     // Win7 skips the Python/Node payload download, but prepare-dsh drives its production install through this pnpm copy.
-    const pnpmManifest = createRequire(import.meta.url).resolve('pnpm')
+    // The Win7 Electron 22 runtime embeds Node 16, so package operations ship the Node 16-compatible pnpm 8 package.
+    const pnpmManifest = createRequire(import.meta.url).resolve('pnpm-win7')
     pnpm = (JSON.parse(readFileSync(pnpmManifest, 'utf8')) as { version: string }).version
-    cpSync(dirname(pnpmManifest), join(primaryRoot, 'dependencies', 'pnpm'), { recursive: true, dereference: true })
+    const pnpmDir = join(primaryRoot, 'dependencies', 'pnpm')
+    cpSync(dirname(pnpmManifest), pnpmDir, { recursive: true, dereference: true })
+    const pnpmEntry = join(pnpmDir, 'bin', 'pnpm.mjs')
+    if (!existsSync(pnpmEntry)) {
+      writeFileSync(pnpmEntry, "#!/usr/bin/env node\nimport { createRequire } from 'node:module'\ncreateRequire(import.meta.url)('./pnpm.cjs')\n")
+    }
     writeFileSync(join(primaryRoot, 'runtime.json'), `${JSON.stringify({
       desktopVersion, platform: target.platform, arch: target.arch,
       python: '3.8.10', node: '16.20.2', pnpm, pythonPackages: {},

@@ -56,7 +56,8 @@ const NODE = preparedElectronExecutable(BUILD_PATHS.electron, TARGET.platform)
 // A Windows host may not run the target CPU, so pnpm runs under the workspace Electron of the same release.
 // A Win7 package is prepared by a matching x64 host and only needs the host Node to drive pnpm.
 const BUILD_NODE = TARGET.platform === 'win32' && !WIN7 ? createRequire(import.meta.url)('electron') as string : process.execPath
-const PNPM = join(RUNTIME_ROOT, 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs')
+const WORKSPACE_PNPM = join(APP_ROOT, 'node_modules', 'pnpm', 'bin', 'pnpm.mjs')
+const PNPM = WIN7 ? WORKSPACE_PNPM : join(RUNTIME_ROOT, 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs')
 
 function manifestVersion(path: string, subject: string): string {
   const manifest = JSON.parse(readFileSync(path, 'utf8')) as { version?: unknown }

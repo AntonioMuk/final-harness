@@ -103,7 +103,13 @@ export async function readOperationHistory(
   for (const name of ['operations.jsonl', 'operations.previous.jsonl']) {
     if (cancelled()) break
     try {
-      await using handle = await openSegment(join(directory, name), signal)
+      const opened = await openSegment(join(directory, name), signal)
+      // Node 16 FileHandle exposes no Symbol.asyncDispose; wrap it so `await using` closes on every path.
+      await using handle = {
+        stat: opened.stat.bind(opened),
+        read: opened.read.bind(opened),
+        [Symbol.asyncDispose]: () => opened.close(),
+      }
       if (cancelled()) break
       const fileStat = await handle.stat({ bigint: true })
       if (cancelled()) break
