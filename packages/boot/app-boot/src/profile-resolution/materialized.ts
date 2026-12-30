@@ -1,7 +1,7 @@
 /** Filesystem-backed runtime resolution for Node releases without usable internal module-loader hooks. */
 
 import {
-  existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, unlinkSync,
+  existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync,
 } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
@@ -9,6 +9,100 @@ import type { RuntimeResolution } from '../profile.ts'
 
 /** Directory inside a profile that owns materialized bundle-package links. */
 const OWNED_MODULES_DIR = '.dsh-module-fallback'
+const OWNED_PEER_LINKS_FILE = 'owned-peer-links.json'
+const PACKAGE_NAME = /^(?:@[^/\\]+\/)?[^@/\\]+$/u
+
+/** Peer links created below linked roots, keyed by link path; the list lets removed roots drop them again. */
+type OwnedPeerLinks = Map<string, string>
+
+/** Read the peer package names a directory's manifest declares. */
+function manifestPeers(directory: string): string[] {
+  try {
+    const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')) as {
+      peerDependencies?: unknown
+    }
+    const peers = manifest.peerDependencies
+    if (peers === null || typeof peers !== 'object' || Array.isArray(peers)) return []
+    return Object.keys(peers).filter(name => PACKAGE_NAME.test(name))
+  } catch (_error) {
+    // An unreadable manifest declares no peers; Node reports its own manifest errors.
+    return []
+  }
+}
+
+function readOwnedPeerLinks(file: string): OwnedPeerLinks {
+  try {
+    const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    if (!Array.isArray(raw)) return new Map()
+    const owned: OwnedPeerLinks = new Map()
+    for (const entry of raw as readonly unknown[]) {
+      if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue
+      const record = entry as Record<string, unknown>
+      const link = record.link
+      const target = record.target
+      if (typeof link === 'string' && typeof target === 'string') owned.set(link, target)
+    }
+    return owned
+  } catch (_error) {
+    return new Map()
+  }
+}
+
+function writeOwnedPeerLinks(file: string, owned: OwnedPeerLinks): void {
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, JSON.stringify([...owned].map(([link, target]) => ({ link, target }))))
+}
+
+/**
+ * Node's ESM interception layer maps a linked package's declared peer dependencies to the
+ * profile's runtime packages. Releases without those hooks need the same mapping on disk:
+ * without it, a linked plugin outside the profile tree cannot import a hosted peer such as
+ * `@deepseek-ai/schemastery` and its rows never start.
+ */
+function materializeLinkedRootPeers(resolution: RuntimeResolution): void {
+  const registry = join(resolution.profilesDir, OWNED_MODULES_DIR, OWNED_PEER_LINKS_FILE)
+  const owned = readOwnedPeerLinks(registry)
+  const entries = new Map(resolution.entries.map(entry => [entry.name, entry.packageDir]))
+  const desired = new Set<string>()
+  for (const root of resolution.linkedRoots) {
+    for (const peer of manifestPeers(root.realPath)) {
+      const target = entries.get(peer)
+      if (target === undefined) continue
+      const link = join(root.realPath, 'node_modules', ...peer.split('/'))
+      desired.add(link)
+      let existing
+      try {
+        existing = lstatSync(link)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') continue
+        existing = undefined
+      }
+      if (existing === undefined) {
+        try {
+          if (ensureDirectoryLink(link, target)) owned.set(link, target)
+        } catch (_error) {
+          // A read-only linked package keeps native resolution; do not fail profile publication for it.
+        }
+      } else if (existing.isSymbolicLink() && linkResolvesTo(link, target)) {
+        owned.set(link, target)
+      }
+    }
+  }
+  for (const [link, target] of owned) {
+    if (desired.has(link)) continue
+    try {
+      if (lstatSync(link).isSymbolicLink() && linkResolvesTo(link, target)) unlinkSync(link)
+    } catch (_error) {
+      // The linked package or its peer link disappeared with the root.
+    }
+    owned.delete(link)
+  }
+  try {
+    writeOwnedPeerLinks(registry, owned)
+  } catch (_error) {
+    // A profile without writable cache space still uses the links already in place.
+  }
+}
 
 function canonicalPath(path: string): string {
   try {
@@ -143,8 +237,9 @@ function reconcileProfileLinks(profileDir: string, desired: ReadonlyMap<string, 
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
       existing = undefined
     }
-    if (existing === undefined) ensureDirectoryLink(profileLink, ownedLink)
-    else if (existing.isSymbolicLink() && linkResolvesTo(profileLink, ownedLink)) ensureDirectoryLink(profileLink, ownedLink)
+    if (existing === undefined || (existing.isSymbolicLink() && linkResolvesTo(profileLink, ownedLink))) {
+      ensureDirectoryLink(profileLink, ownedLink)
+    }
   }
 }
 
@@ -189,4 +284,5 @@ export function materializeRuntimeResolution(resolution: RuntimeResolution): voi
   if (resolution.profileDir !== undefined) {
     reconcileProfileLinks(resolution.profileDir, buildProfileLinks(resolution))
   }
+  materializeLinkedRootPeers(resolution)
 }
