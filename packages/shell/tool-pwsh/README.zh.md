@@ -132,6 +132,8 @@ kind: "package-reference"
 
 ```markdown
 Non-zero exits are reported as `[exit code: N]` markers; investigate failures before moving on. On Windows a killed process settles as `[exit code: 1]` without a signal marker; treat a bare exit 1 after an interruption as a termination, not a command failure.
+
+在早于 Windows 10 的旧版 Windows 上，同一区段会追加运行环境提示：`grep`、`sed`、`awk`、`ls`、`cat`、`head`、`tail`、`find` 等 Unix 工具不可用，并指示模型改用搜索/读取工具或 PowerShell cmdlet。
 ```
 
 #### Token 影响

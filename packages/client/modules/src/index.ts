@@ -959,16 +959,28 @@ export class ClientModuleRegistry extends Service {
           : isAbsolute(loaderName) ? pathToFileURL(loaderName).href : new URL(loaderName, baseUrl).href
         return this.nearestPackage(moduleUrl)
       }
+      const require = createRequire(baseUrl)
       try {
-        return {
-          path: createRequire(baseUrl).resolve(`${expectedPackageName}/package.json`),
-          packageName: expectedPackageName,
-        }
+        const resolved = require.resolve(expectedPackageName)
+        const found = this.nearestPackage(pathToFileURL(resolved).href, expectedPackageName)
+        if (found !== undefined) return found
       } catch {
-        // Without Node internals the owning tree is the only resolver; an
-        // unresolvable name is classified exactly as below.
-        return undefined
+        // Import-only exports and unexported package.json main entries fall through
+        // to the node_modules search below, matching the Loader's module location.
       }
+      for (const searchPath of require.resolve.paths(expectedPackageName) ?? []) {
+        const candidate = join(searchPath, ...expectedPackageName.split('/'), 'package.json')
+        if (!existsSync(candidate)) continue
+        try {
+          const name = (JSON.parse(readFileSync(candidate, 'utf8')) as { name?: unknown }).name
+          if (name === expectedPackageName) return { path: candidate, packageName: expectedPackageName }
+        } catch (_unreadableManifest) {
+          // An unreadable manifest cannot own the module; keep searching.
+        }
+      }
+      // Without Node internals the owning tree is the only resolver; an
+      // unresolvable name is classified exactly as below.
+      return undefined
     }
     let moduleUrl: string
     try {

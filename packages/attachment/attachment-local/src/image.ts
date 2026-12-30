@@ -4,6 +4,7 @@ import type { Sharp } from 'sharp'
 import { AttachmentError } from '@deepseek-ai/dsh-attachment'
 import type { ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import { requireSharp } from './sharp.ts'
+import { probeFallbackImage, validateFallbackImage } from './fallback-image.ts'
 
 /** Decoded metadata from a supported image. */
 export interface DetectedImage {
@@ -49,6 +50,37 @@ const MEDIA_TYPES: Readonly<Record<string, ImageMediaType>> = {
   gif: 'image/gif',
 }
 
+type SharpModule = ReturnType<typeof requireSharp>
+
+let sharpChecked = false
+let sharpModule: SharpModule | undefined
+let sharpLoadFailure: unknown
+
+/**
+ * Load sharp once; environments where its native binary cannot load (Windows 7)
+ * keep using the pure-JavaScript header/validation path.
+ */
+function sharpForInspection(): SharpModule | undefined {
+  if (!sharpChecked) {
+    sharpChecked = true
+    try {
+      sharpModule = requireSharp()
+    } catch (error) {
+      // Keep the load failure so malformed bytes still report the unavailable dependency.
+      sharpLoadFailure = error
+      sharpModule = undefined
+    }
+  }
+  return sharpModule
+}
+
+/** Report fallback rejection, preserving a native binding load failure as the cause. */
+function fallbackRejection(error: unknown): never {
+  if (sharpLoadFailure !== undefined) throw sharpLoadFailure
+  if (error instanceof AttachmentError) throw error
+  throw new AttachmentError('Unsupported or malformed image data.', 'INVALID_IMAGE', { cause: error })
+}
+
 function carriesRetainedMetadata(metadata: Awaited<ReturnType<Sharp['metadata']>>): boolean {
   return metadata.exif !== undefined
     || metadata.xmp !== undefined
@@ -90,7 +122,14 @@ async function imageMetadata(image: Sharp): Promise<DetectedImage> {
  * @returns verified format and dimensions.
  */
 export async function probeImage(data: Uint8Array): Promise<DetectedImage> {
-  const sharp = requireSharp()
+  const sharp = sharpForInspection()
+  if (sharp === undefined) {
+    try {
+      return probeFallbackImage(data)
+    } catch (error) {
+      fallbackRejection(error)
+    }
+  }
   try {
     return await imageMetadata(sharp(data, { failOn: 'error', limitInputPixels: false }))
   } catch (error) {
@@ -114,7 +153,22 @@ export interface DecodedImageLimits {
  * @returns verified format and dimensions.
  */
 export async function detectImage(data: Uint8Array, limits?: DecodedImageLimits): Promise<DetectedImage> {
-  const sharp = requireSharp()
+  const sharp = sharpForInspection()
+  if (sharp === undefined) {
+    try {
+      const detected = probeFallbackImage(data)
+      if (limits?.maxPixels !== undefined && detected.width * detected.height > limits.maxPixels) {
+        throw new AttachmentError('Image exceeds the configured decoded-pixel limit.', 'IMAGE_TOO_MANY_PIXELS')
+      }
+      if (limits?.maxDimension !== undefined && Math.max(detected.width, detected.height) > limits.maxDimension) {
+        throw new AttachmentError('Image exceeds the configured per-side pixel limit.', 'IMAGE_DIMENSION_TOO_LARGE')
+      }
+      validateFallbackImage(data, detected.mediaType)
+      return detected
+    } catch (error) {
+      fallbackRejection(error)
+    }
+  }
   try {
     const image = sharp(data, { failOn: 'error', limitInputPixels: false })
     const detected = await imageMetadata(image)

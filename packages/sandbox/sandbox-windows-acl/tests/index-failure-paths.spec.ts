@@ -168,7 +168,7 @@ function happyStubs(): HappyStubs {
     koffi.encode(result, 'uint32', 0)
     return 1
   })
-  const getVersion = vi.fn(() => 0x000A0000)
+  const getVersion = vi.fn(() => 0x0000000A)
   const formatMessageW = vi.fn(() => 0)
 
   const api = stubBindings({

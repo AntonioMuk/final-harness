@@ -249,15 +249,20 @@ class BoundConversation implements ConversationBinding {
     if (publication === 'none') return
     if (publication === 'animation-frame' && typeof requestAnimationFrame === 'function') {
       if (this.frame !== undefined) return
-      // Cross three paint opportunities before publishing high-frequency stream updates.
-      this.frame = requestAnimationFrame(() => {
-        this.frame = requestAnimationFrame(() => {
-          this.frame = requestAnimationFrame(() => {
-            this.frame = undefined
-            this.flush()
-          })
-        })
-      })
+      // Cross three paint opportunities before publishing high-frequency stream updates;
+      // legacy Windows (compat render tier) coalesces six frames to reduce software repaints.
+      let remaining = typeof document !== 'undefined'
+        && document.documentElement.dataset.renderTier === 'compat' ? 6 : 3
+      const step = (): void => {
+        remaining -= 1
+        if (remaining > 0) {
+          this.frame = requestAnimationFrame(step)
+          return
+        }
+        this.frame = undefined
+        this.flush()
+      }
+      this.frame = requestAnimationFrame(step)
       return
     }
     this.cancelFrame()

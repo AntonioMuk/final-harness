@@ -16,6 +16,7 @@ import type { RetainedItems } from '@deepseek-ai/dsh-output-retention'
 import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import type { SaveTextSpill, SpillRef } from '@deepseek-ai/dsh-spill'
 import type { ToolExecution } from '@deepseek-ai/dsh-tools'
+import { isLegacyWindows, runLegacySearch, type LegacySearchInput } from './legacy-search.ts'
 
 /**
  * Default cap on the complete raw `rg` stdout the tools will parse (the
@@ -265,6 +266,7 @@ export function interpretRipgrep(
  * @param rawOutputMaxBytes - cap on the complete raw stdout the tool will parse.
  * @param graceMs - the seam's terminate-escalation grace period.
  * @param stderrMaxBytes - cap on the retained stderr diagnostic tail.
+ * @param legacy - structured search request used on legacy Windows, where the packaged ripgrep binary cannot execute.
  * @returns the complete stdout, the exit status, the stderr excerpt, and the resolved workdir.
  */
 export async function runRipgrep(
@@ -275,6 +277,7 @@ export async function runRipgrep(
   rawOutputMaxBytes: number,
   graceMs: number,
   stderrMaxBytes: number,
+  legacy?: LegacySearchInput,
 ): Promise<RipgrepRun> {
   if (exec.signal.aborted) {
     throw new SearchError(`${toolName} was aborted before completion (tool timeout or caller cancellation)`, 'SEARCH_ABORTED')
@@ -282,6 +285,23 @@ export async function runRipgrep(
   const workdir = exec.agent === undefined
     ? process.cwd()
     : await ctx.workingDirectory.ensure(exec.agent, exec.signal)
+  if (legacy !== undefined && isLegacyWindows()) {
+    const output = await runLegacySearch(legacy, workdir, exec.signal)
+    // The static narrowing above cannot observe abort state changes during the asynchronous fallback.
+    // oxlint-disable-next-line typescript/no-unnecessary-condition
+    if (exec.signal.aborted) {
+      throw new SearchError(`${toolName} was aborted before completion (tool timeout or caller cancellation)`, 'SEARCH_ABORTED')
+    }
+    const bytes = Buffer.byteLength(output.stdout, 'utf8')
+    if (bytes > rawOutputMaxBytes) {
+      const narrow = 'narrow pattern, path, or include and retry'
+      throw new SearchError(
+        `${toolName} produced ${bytes} bytes of raw output, over the ${rawOutputMaxBytes}-byte cap; ${narrow}`,
+        'SEARCH_RAW_OUTPUT_OVERFLOW',
+      )
+    }
+    return { stdout: output.stdout, exitCode: output.exitCode, stderr: output.stderr, workdir }
+  }
   let handle: SubprocessHandle
   try {
     handle = await spawnRipgrep(ctx.subprocess, {

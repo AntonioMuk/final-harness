@@ -41,9 +41,107 @@ internal static class Win32
     internal const uint MK_SHIFT = 0x0004;
     internal const uint MK_CONTROL = 0x0008;
     internal const uint MK_MBUTTON = 0x0010;
+    internal const int RpcEChangedMode = unchecked((int)0x80010106);
+    private const int AppModelErrorNoApplication = 15703;
+    private const int EInvalidArgument = unchecked((int)0x80070057);
 
-    [DllImport("combase.dll")] internal static extern int RoInitialize(uint initialization);
-    [DllImport("combase.dll")] internal static extern void RoUninitialize();
+    private delegate uint GetDpiForWindowFn(nint window);
+    private delegate uint GetDpiForSystemFn();
+    private delegate nint SetThreadDpiAwarenessContextFn(nint context);
+    private delegate int GetDpiForMonitorFn(nint monitor, int dpiType, out uint dpiX, out uint dpiY);
+    private delegate int GetApplicationUserModelIdFn(nint process, ref uint length, StringBuilder? value);
+    private delegate int SHGetPropertyStoreForWindowFn(nint window, ref Guid id,
+        [MarshalAs(UnmanagedType.Interface)] out IPropertyStore? store);
+
+    private static readonly Lazy<GetDpiForWindowFn?> GetDpiForWindowExport =
+        new(() => FindExport<GetDpiForWindowFn>("user32.dll", "GetDpiForWindow"));
+    private static readonly Lazy<GetDpiForSystemFn?> GetDpiForSystemExport =
+        new(() => FindExport<GetDpiForSystemFn>("user32.dll", "GetDpiForSystem"));
+    private static readonly Lazy<SetThreadDpiAwarenessContextFn?> SetThreadDpiAwarenessContextExport =
+        new(() => FindExport<SetThreadDpiAwarenessContextFn>("user32.dll", "SetThreadDpiAwarenessContext"));
+    private static readonly Lazy<GetDpiForMonitorFn?> GetDpiForMonitorExport =
+        new(() => FindExport<GetDpiForMonitorFn>("shcore.dll", "GetDpiForMonitor"));
+    private static readonly Lazy<GetApplicationUserModelIdFn?> GetApplicationUserModelIdExport =
+        new(() => FindExport<GetApplicationUserModelIdFn>("kernel32.dll", "GetApplicationUserModelId"));
+    private static readonly Lazy<SHGetPropertyStoreForWindowFn?> SHGetPropertyStoreForWindowExport =
+        new(() => FindExport<SHGetPropertyStoreForWindowFn>("shell32.dll", "SHGetPropertyStoreForWindow"));
+    private static readonly Lazy<uint> SystemDpiValue = new(ReadSystemDpi);
+
+    private static T? FindExport<T>(string module, string name) where T : Delegate
+    {
+        var library = LoadLibraryW(module);
+        if (library == 0) return null;
+        var address = GetProcAddress(library, name);
+        return address == 0 ? null : (T)Marshal.GetDelegateForFunctionPointer(address, typeof(T));
+    }
+
+    /// <summary>Per-window DPI with a Windows 7 fallback to the system DPI.</summary>
+    internal static uint GetDpiForWindow(nint window)
+    {
+        if (window != 0 && GetDpiForWindowExport.Value is { } exported)
+        {
+            var dpi = exported(window);
+            if (dpi != 0) return dpi;
+        }
+        if (window != 0 && GetDpiForMonitorExport.Value is { } monitorDpi)
+        {
+            var monitor = MonitorFromWindow(window, 2);
+            if (monitor != 0 && monitorDpi(monitor, 0, out var x, out _) == 0 && x != 0) return x;
+        }
+        return GetDpiForSystem();
+    }
+
+    /// <summary>System DPI with a Windows 7 fallback to the screen device context.</summary>
+    internal static uint GetDpiForSystem()
+    {
+        if (GetDpiForSystemExport.Value is { } exported)
+        {
+            var dpi = exported();
+            if (dpi != 0) return dpi;
+        }
+        return SystemDpiValue.Value;
+    }
+
+    private static uint ReadSystemDpi()
+    {
+        var dc = GetDC(0);
+        if (dc == 0) return 96;
+        try
+        {
+            var dpi = GetDeviceCaps(dc, 88);
+            return dpi > 0 ? (uint)dpi : 96;
+        }
+        finally { ReleaseDC(0, dc); }
+    }
+
+    /// <summary>Switches the calling thread to per-monitor DPI context where Windows supports it.</summary>
+    internal static void UsePerMonitorDpiThreadContext()
+    {
+        _ = SetThreadDpiAwarenessContextExport.Value?.Invoke(-4);
+    }
+
+    /// <summary>Initializes COM for a multi-threaded apartment on every supported Windows version.</summary>
+    /// <returns>True when the caller must balance initialization with <see cref="CoUninitialize"/>.</returns>
+    internal static bool InitializeMultithreadedCom()
+    {
+        var hr = CoInitializeEx(0, 0);
+        if (hr == RpcEChangedMode) return false;
+        Marshal.ThrowExceptionForHR(hr);
+        return true;
+    }
+
+    internal static void UninitializeCom() => CoUninitialize();
+
+    internal static int GetApplicationUserModelId(nint process, ref uint length, StringBuilder? value)
+        => GetApplicationUserModelIdExport.Value is { } read ? read(process, ref length, value) : AppModelErrorNoApplication;
+
+    internal static int SHGetPropertyStoreForWindow(nint window, ref Guid id, out IPropertyStore? store)
+    {
+        if (SHGetPropertyStoreForWindowExport.Value is { } read) return read(window, ref id, out store);
+        store = null;
+        return EInvalidArgument;
+    }
+
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] internal static extern nint GetWindowLongPtr(nint window, int index);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool GetCursorPos(out Point point);
     internal delegate bool WindowVisitor(nint window, nint parameter);
@@ -108,9 +206,6 @@ internal static class Win32
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool GetWindowRect(nint window, out Rect rectangle);
     [DllImport("dwmapi.dll")] internal static extern int DwmGetWindowAttribute(nint window, int attribute, out Rect rectangle, int size);
     [DllImport("dwmapi.dll")] internal static extern int DwmGetWindowAttribute(nint window, int attribute, out int value, int size);
-    [DllImport("user32.dll")] internal static extern uint GetDpiForWindow(nint window);
-    [DllImport("user32.dll")] internal static extern nint SetThreadDpiAwarenessContext(nint context);
-    [DllImport("user32.dll")] internal static extern uint GetDpiForSystem();
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool SetForegroundWindow(nint window);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool ShowWindowAsync(nint window, int command);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
@@ -158,12 +253,15 @@ internal static class Win32
     [DllImport("kernel32.dll")] internal static extern nint GlobalFree(nint memory);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] internal static extern uint GetFinalPathNameByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, StringBuilder path, uint length, uint flags);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern nint LoadLibraryW(string module);
+    [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true)] private static extern nint GetProcAddress(nint module, string name);
+    [DllImport("ole32.dll")] private static extern int CoInitializeEx(nint reserved, uint coInit);
+    [DllImport("ole32.dll")] private static extern void CoUninitialize();
+    [DllImport("user32.dll")] internal static extern nint MonitorFromWindow(nint window, uint flags);
+    [DllImport("user32.dll")] internal static extern nint GetDC(nint window);
+    [DllImport("user32.dll")] internal static extern int ReleaseDC(nint window, nint dc);
+    [DllImport("gdi32.dll")] internal static extern int GetDeviceCaps(nint dc, int index);
 
-    [DllImport("shell32.dll", PreserveSig = true)]
-    internal static extern int SHGetPropertyStoreForWindow(nint window, ref Guid id,
-        [MarshalAs(UnmanagedType.Interface)] out IPropertyStore? store);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    internal static extern int GetApplicationUserModelId(nint process, ref uint length, StringBuilder? value);
     [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool QueryFullProcessImageName(nint process, uint flags, StringBuilder name, ref uint length);

@@ -71,8 +71,17 @@ internal static class SharedRuntime
         var commandLine = new StringBuilder(
             $"\"{executable}\" --shared-server --runtime-key {runtime} --connect-timeout-ms {timeoutMs} --grace-ms {graceMs}");
         var startup = new StartupInfo { Size = Marshal.SizeOf(typeof(StartupInfo)) };
-        if (!CreateProcessW(executable, commandLine, 0, 0, false, CreateBreakawayFromJob | CreateNoWindow,
-                0, Path.GetDirectoryName(executable), ref startup, out var process))
+        var directory = Path.GetDirectoryName(executable);
+        var created = CreateProcessW(executable, commandLine, 0, 0, false, CreateBreakawayFromJob | CreateNoWindow,
+            0, directory, ref startup, out var process);
+        if (!created && Marshal.GetLastWin32Error() == 5)
+        {
+            // Windows 7 inherited Jobs can deny breakaway; the service then stays in that same Job.
+            startup = new StartupInfo { Size = Marshal.SizeOf(typeof(StartupInfo)) };
+            created = CreateProcessW(executable, commandLine, 0, 0, false, CreateNoWindow,
+                0, directory, ref startup, out process);
+        }
+        if (!created)
             throw Marshal.GetExceptionForHR(Marshal.GetHRForLastWin32Error());
         if (process.Thread != 0) Win32.CloseHandle(process.Thread);
         if (process.Process != 0) Win32.CloseHandle(process.Process);

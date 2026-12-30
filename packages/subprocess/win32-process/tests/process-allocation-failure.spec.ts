@@ -38,7 +38,7 @@ describe('spawnInheritedJobProcess allocation cleanup', () => {
         koffi.encode(result, 'uint32', 0)
         return 1
       }),
-      getVersion: vi.fn(() => 0x000A0000),
+      getVersion: vi.fn(() => 0x0000000A),
       formatMessageW: vi.fn(() => 0),
     } as unknown as Win32ProcessBindings
     const free = vi.spyOn(koffi, 'free')
@@ -76,7 +76,7 @@ describe('spawnInheritedJobProcess allocation cleanup', () => {
         koffi.encode(result, 'uint32', 0)
         return 1
       }),
-      getVersion: vi.fn(() => 0x000A0000),
+      getVersion: vi.fn(() => 0x0000000A),
       formatMessageW: vi.fn(() => 0),
     } as unknown as Win32ProcessBindings
     const free = vi.spyOn(koffi, 'free')

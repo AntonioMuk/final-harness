@@ -440,14 +440,19 @@ function spawnJobProcess(
   create: (startupInfo: NativePtr, processInfo: NativePtr, creationFlags: number) => number,
 ): SpawnedJobProcess {
   const job = createKillOnCloseJob(api)
+  const nestedJobs = supportsNestedJobs(api)
   const enabled: NativePtr[] = []
   let startupInfo: NativePtr | undefined
   let processInfo: NativePtr | undefined
   let controlDescriptorBlock: { pointer: NativePtr; length: number } | undefined
   let created = 0
   let createFailureCode = 0
+  let keepInheritedJob = false
   try {
     const inheritedJob = processInAnyJob(api)
+    // Windows 7 cannot nest Jobs: a child created with breakaway leaves the caller's
+    // containment, and assigning it to a fresh Job is refused. Keep it in the inherited Job.
+    keepInheritedJob = inheritedJob && !nestedJobs
     const stdio = resolveStdio()
     const inherited: Array<readonly [NativePtr, string]> = [
       [stdio.stdin, 'stdin'],
@@ -484,16 +489,17 @@ function spawnJobProcess(
       },
     })
     processInfo = allocProcessInfo()
+    const breakaway = inheritedJob && !keepInheritedJob
     created = create(
       startupInfo,
       processInfo,
-      baseCreationFlags | (inheritedJob ? abi.CREATE_BREAKAWAY_FROM_JOB : 0),
+      baseCreationFlags | (breakaway ? abi.CREATE_BREAKAWAY_FROM_JOB : 0),
     )
     if (created === 0) {
       createFailureCode = api.getLastError()
       // A parent Job that does not grant breakaway rejects CREATE_BREAKAWAY_FROM_JOB.
       // Retry without it so Windows 8+ can nest the Job and Windows 7 can fall back below.
-      if (inheritedJob && createFailureCode === abi.ERROR_ACCESS_DENIED) {
+      if (breakaway && createFailureCode === abi.ERROR_ACCESS_DENIED) {
         created = create(startupInfo, processInfo, baseCreationFlags)
         if (created === 0) createFailureCode = api.getLastError()
       }
@@ -534,11 +540,15 @@ function spawnJobProcess(
     throw new Error(`${createName} succeeded but returned null process/thread handles (pid ${info.dwProcessId})`)
   }
   let ownedJob: NativePtr | null = job
-  if (api.assignProcessToJobObject(job, info.hProcess) === 0) {
+  if (keepInheritedJob) {
+    // The child already belongs to the caller's Job; Windows 7 cannot assign a second Job.
+    api.closeHandle(job)
+    ownedJob = null
+  } else if (api.assignProcessToJobObject(job, info.hProcess) === 0) {
     const win32Code = api.getLastError()
     if (
       win32Code === abi.ERROR_ACCESS_DENIED
-      && !supportsNestedJobs(api)
+      && !nestedJobs
       && processInAnyJob(api, info.hProcess)
     ) {
       // Windows 7 cannot put a process already in an inherited Job into a second Job.

@@ -51,6 +51,12 @@ internal sealed class SharedJob : IDisposable
         {
             var attributes = new SecurityAttributes { Length = Marshal.SizeOf(typeof(SecurityAttributes)), Descriptor = descriptor };
             var handle = CreateJobObject(ref attributes, name);
+            if (handle.IsInvalid && !WindowsSupport.SupportsAppsFolder)
+            {
+                var error = Marshal.GetLastWin32Error();
+                if (error == 5 || error == 87) handle = CreateJobObjectWithoutSecurity(0, name);
+                if (handle.IsInvalid) throw Failure("The Windows helper lifetime Job could not be created", error);
+            }
             if (handle.IsInvalid)
                 throw Failure("The Windows helper lifetime Job could not be created", Marshal.GetLastWin32Error());
             return handle;
@@ -115,6 +121,8 @@ internal sealed class SharedJob : IDisposable
 
     [DllImport("kernel32.dll", EntryPoint = "CreateJobObjectW", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern JobHandle CreateJobObject(ref SecurityAttributes attributes, string name);
+    [DllImport("kernel32.dll", EntryPoint = "CreateJobObjectW", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern JobHandle CreateJobObjectWithoutSecurity(nint attributes, string name);
 
     [DllImport("advapi32.dll", EntryPoint = "ConvertStringSecurityDescriptorToSecurityDescriptorW", SetLastError = true, CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]

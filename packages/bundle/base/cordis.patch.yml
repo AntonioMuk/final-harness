@@ -51,6 +51,10 @@
 
     - id: typert-gateway
       name: '@deepseek-ai/dsh-api-gateway'
+      config:
+        # Slow disks and software rendering can block the Host event loop for several seconds;
+        # keep the WebSocket alive through long scans without issuing frequent keepalives.
+        websocketHeartbeatIntervalMs: 10000
 
     # Method-level access control for non-owner Peers; the Gateway requires it,
     # and its Client half publishes the standard access Hooks.
@@ -150,6 +154,8 @@
       name: '@deepseek-ai/dsh-session-persistence-jsonl'
       config:
         root: !!js dshHomePath('sessions')
+        # Windows 7 disk latency dominates session-header reads; raise the parallel scan window.
+        listConcurrency: 8
 
     # Session data for the Agent factory: in-memory Session logs stored through
     # the persistence backend above.

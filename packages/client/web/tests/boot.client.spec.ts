@@ -6,7 +6,7 @@ import type {
   WebBootEntry,
 } from '@deepseek-ai/dsh-client-modules/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AppWebEntry } from '../src/boot.ts'
+import { AppWebEntry, markRenderTier } from '../src/boot.ts'
 
 // Startup tests supply their module graph explicitly; compiled seed validation belongs to built-artifact tests.
 vi.mock('../src/seed.ts', () => ({
@@ -28,7 +28,24 @@ afterEach(() => {
   delete win.__DSH_BOOT__
   delete win.__ModuleLoader__
   delete transportGlobal.__DSH_TRANSPORT__
+  Reflect.deleteProperty(globalThis, '__DSH_RENDER_TIER__')
   document.body.innerHTML = ''
+})
+
+describe('render tier', () => {
+  it('marks compat from the shell flag or a legacy Windows user agent', () => {
+    const flagged = document.implementation.createHTMLDocument('flagged')
+    markRenderTier(flagged, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
+    expect(flagged.documentElement.dataset.renderTier).toBeUndefined()
+    Object.defineProperty(globalThis, '__DSH_RENDER_TIER__', { value: 'compat', configurable: true })
+    markRenderTier(flagged, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
+    expect(flagged.documentElement.dataset.renderTier).toBe('compat')
+
+    Reflect.deleteProperty(globalThis, '__DSH_RENDER_TIER__')
+    const legacy = document.implementation.createHTMLDocument('legacy')
+    markRenderTier(legacy, 'Mozilla/5.0 (Windows NT 6.1; Win64; x64)')
+    expect(legacy.documentElement.dataset.renderTier).toBe('compat')
+  })
 })
 
 /** Install the stable facade shape that the Host injects before AppWebEntry runs. */

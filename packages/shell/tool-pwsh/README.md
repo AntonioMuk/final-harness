@@ -132,6 +132,8 @@ Every request in this plugin's registration scope contains the pwsh guidance bel
 
 ```markdown
 Non-zero exits are reported as `[exit code: N]` markers; investigate failures before moving on. On Windows a killed process settles as `[exit code: 1]` without a signal marker; treat a bare exit 1 after an interruption as a termination, not a command failure.
+
+On legacy Windows releases (before Windows 10), the same section appends runtime guidance that Unix utilities such as `grep`, `sed`, `awk`, `ls`, `cat`, `head`, `tail`, and `find` are unavailable and directs the model to the search/read tools or PowerShell cmdlets instead.
 ```
 
 #### Token effect

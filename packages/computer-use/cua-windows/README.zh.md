@@ -23,7 +23,7 @@ kind: "package-reference"
 <a id="setup"></a>
 ## 运行条件与配置
 
-Windows x64 的 Desktop 和 npm 安装包在 `native/bin/win-x64` 下自带 helper。在原生 Windows 的源码检出中，提供方启用时通过 PATH 中的 .NET 10 SDK 构建当前架构的 helper，输出到 `native/bin/win-<arch>`。`helperPath` 可指定现有 exe 的绝对路径，例如在已安装的 Windows ARM64 Host 上指向 ARM64 构建产物。手动构建时，在本包中执行 `pnpm run build:native:x64` 或 `pnpm run build:native:arm64`。使用独立 win-x64 ZIP 时，需要完整解压，并将 `helperPath` 指向其中的 exe。使用 `build:native` 生成的 `native/bin/local` 产物时，需要匹配的 Windows .NET 运行时，并显式配置 `helperPath`。
+Windows x64 的 Desktop 和 npm 安装包在 `native/bin/win-x64` 下自带 helper。helper 面向 .NET Framework 4.8，支持 Windows 7 SP1 及更高版本。在原生 Windows 的源码检出中，提供方启用时通过 PATH 中的 .NET 10 SDK 构建当前架构的 helper，输出到 `native/bin/win-<arch>`。`helperPath` 可指定现有 exe 的绝对路径，例如在已安装的 Windows ARM64 Host 上指向 ARM64 构建产物。手动构建时，在本包中执行 `pnpm run build:native:x64` 或 `pnpm run build:native:arm64`。使用独立 win-x64 ZIP 时，需要完整解压，并将 `helperPath` 指向其中的 exe。使用 `build:native` 生成的 `native/bin/local` 产物时，需要匹配的 Windows .NET 运行时，并显式配置 `helperPath`。
 
 共享服务在接受连接前加入命名的 kill-on-close Job，该 Job 的最后一个句柄关闭时 Windows 结束服务，指向安装目录外的 `helperPath` 同样适用。启动服务的 `--serve` 连接器以显式 breakaway 在自身的子进程 Job 之外启动服务。Windows 上的 Host 进程在启动连接器时得到一个句柄，并持有到进程退出或被终止，因此在所有此类 Host 退出后，最后一个剩余句柄关闭会结束服务。WSL 中的 Host 无法持有 Windows 句柄，由它的连接器持有到连接器退出。没有连接的服务也会在 `connectTimeoutMs` 后退出。在 Windows 7 上，若服务已属于拒绝嵌套分配的继承 Job，它仍留在该继承 Job 中，而不是启动失败。
 
@@ -34,9 +34,9 @@ Windows x64 的 Desktop 和 npm 安装包在 `native/bin/win-x64` 下自带 help
 
 ### 应用发现
 
-`cua.listApps()` 从当前 Windows 会话中符合条件的可见顶层窗口聚合应用。名称搜索和空查询的 `cua.findApps` 返回通过 AppsFolder 枚举的 StartApps 目录中的已安装应用。窗口观察用于补充这些目录条目的运行状态和已知可执行文件路径。目录可能不完整；找不到应用时，可以询问用户其位置。
+`cua.listApps()` 从当前 Windows 会话中符合条件的可见顶层窗口聚合应用。名称搜索和空查询的 `cua.findApps` 返回通过 AppsFolder 枚举的 StartApps 目录中的已安装应用；没有 AppsFolder 的 Windows 7 改为枚举开始菜单快捷方式。窗口观察用于补充这些目录条目的运行状态和已知可执行文件路径。目录可能不完整；找不到应用时，可以询问用户其位置。
 
-发现结果包含 `id`、`identity: null` 和 `isRunning`；`listApps` 使用 `name`，`findApps` 使用 `displayName`。窗口 ID 依次取其显式 AUMID、打包应用的进程 AUMID、可执行文件路径。只有完全相同的 ID 字符串才合并，比较区分大小写。将返回的 ID 原样传给 `cua.getApp`，也可以传入现有 `.exe` 文件的绝对路径。Shell 名称、进程名和可执行文件元数据提供显示名称；显示名称不决定身份。
+发现结果包含 `id`、`identity: null` 和 `isRunning`；`listApps` 使用 `name`，`findApps` 使用 `displayName`。窗口 ID 依次取其显式 AUMID、打包应用的进程 AUMID、可执行文件路径；Windows 7 使用可执行文件路径。只有完全相同的 ID 字符串才合并，比较区分大小写。将返回的 ID 原样传给 `cua.getApp`，也可以传入现有 `.exe` 文件的绝对路径。Shell 名称、进程名和可执行文件元数据提供显示名称；显示名称不决定身份。
 
 `listApps` 结果中的 `isRunning` 为 `true`。在 `findApps` 结果中，`isRunning` 表示存在关联窗口；目录中的应用没有窗口时返回 `false`。无法访问的窗口或进程会被忽略。应用目录读取失败时，按名称或空查询调用的 `findApps` 请求失败。`listApps` 和显式路径选择不读取应用目录。`cua.getState().apps` 来自 `listApps()`。
 
@@ -57,7 +57,7 @@ Windows x64 的 Desktop 和 npm 安装包在 `native/bin/win-x64` 下自带 help
 - 读取期间消失的元素（例如仍在渲染的网页）显示为缩进的 `[One child could not be read.]` 行，不带元素 ID；无法继续枚举的子项列表以 `[Child list incomplete.]` 结尾。此时原始 `getState` 结果设置 `hasUnreadableElements: true`，其余行仍可使用。缺失内容请通过截图查看。只有窗口根元素消失时，读取才以 `STALE_SNAPSHOT` 失败。
 - 连续读取同一窗口时传入 `showDiff: true`，可查看 UI Automation 的结构、属性和文本通知。首次读取、取消读取后的下一次观察、更换窗口或读取选项、树被截断、树中有未能读到的元素时，返回本次读到的树。Windows 提供方配置 `maxDiffNotifications` 限制两次读取之间的通知条数，默认 50 条，相同事件类型和 RuntimeId 只计一次。超过条数上限，或非空摘要的 UTF-8 字节数达到当前树的大小时，首行显示 `Diff too large. Showing the current tree instead.`，下一行起返回本次读取范围内的树。能定位到当前元素的通知会附上元素信息，删除通知可能带有旧元素的 ID。控件可能漏报变化，也可能只报告整个容器。省略该参数或传 `false` 可读取当前树并停止监听。关闭连接时，退订仍在 UIA 线程上排队也能收到关闭应答。退订抛错时，helper 记录一次诊断。
 - 通过 `getActionSchema(action)` 查询动作的参数 JSON Schema。
-- `window.getScreenshot()` 截取明确指定的窗口，不读取或替换辅助功能树。辅助功能读取失败时，截图仍可能可用。
+- `window.getScreenshot()` 截取明确指定的窗口，不读取或替换辅助功能树。辅助功能读取失败时，截图仍可能可用。Windows 10 1803 及更高版本使用 Windows Graphics Capture；Windows 7 或捕获设备不可用时使用 GDI PrintWindow，并回退到窗口或屏幕设备上下文。
 - `app.launch()` 请求启动应用的新实例，等待所选应用的 HWND 集合变化或启动等待时限到达。单例程序可能仅激活已有实例，启动的实例也可能归属于另一个应用 ID。
 - `app.activate()` 显式请求前台激活。`app.show()` 恢复默认窗口而不请求激活；`window.show()` 恢复指定窗口。没有默认窗口时返回 `WINDOW_NOT_FOUND`，无法唯一确定默认窗口时返回 `AMBIGUOUS_WINDOW`。
 

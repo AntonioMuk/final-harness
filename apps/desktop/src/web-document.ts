@@ -1,6 +1,7 @@
 /** Local Web document and authenticated HTTP forwarding for the application window. */
 import { readFile } from 'node:fs/promises'
 import { extname, resolve, sep } from 'node:path'
+import type { DesktopThemePreference } from './theme-cache.ts'
 
 const MIME: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -9,13 +10,25 @@ const MIME: Readonly<Record<string, string>> = {
 }
 const BOOT = '<script>globalThis.__DSH_BOOT_READY__ = typeof Promise.withResolvers === "function" ? Promise.withResolvers() : (function () { var resolve, reject; var promise = new Promise(function (res, rej) { resolve = res; reject = rej }); return { promise: promise, resolve: resolve, reject: reject } })()</script>'
 
+/** Boot-page theme CSS and body selector matching the Host's own theme injection. */
+function bootThemeDocument(preference: DesktopThemePreference | undefined): { style: string; script: string } {
+  if (preference === undefined) return { style: '', script: '' }
+  const light = ':root{color-scheme:light}body{background-color:#fff;--dsh-boot-bg:#fff}'
+  const dark = ':root{color-scheme:dark}body{background-color:#151517;--dsh-boot-bg:#151517}'
+  const style = preference === 'light' ? light
+    : preference === 'dark' ? dark : `${light}@media(prefers-color-scheme:dark){${dark}}`
+  const script = `<script>(()=>{const preference=${JSON.stringify(preference)};const systemDark=preference==='system'&&typeof matchMedia!=='undefined'&&matchMedia('(prefers-color-scheme: dark)').matches;const dark=preference==='dark'||systemDark;document.documentElement.dataset.dsThemeSource=preference;if(document.body)document.body.toggleAttribute('data-ds-dark-theme',dark)})()</script>`
+  return { style, script }
+}
+
 /**
  * Read an application-owned static asset; the index waits for asynchronous Host injections.
  * @param request - Local application request.
  * @param root - Packaged Web dist directory.
+ * @param theme - Cached theme preference applied to the boot document before the Host answers.
  * @returns Static response, or a missing/invalid path response.
  */
-export async function serveWebDocument(request: Request, root: string): Promise<Response> {
+export async function serveWebDocument(request: Request, root: string, theme?: DesktopThemePreference): Promise<Response> {
   if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 })
   const url = new URL(request.url)
   let pathname: string
@@ -29,7 +42,13 @@ export async function serveWebDocument(request: Request, root: string): Promise<
     throw error
   }
   const content = pathname === '/' || pathname === '/index.html'
-    ? body.toString().replace('<head>', '<head>' + BOOT) : new Uint8Array(body)
+    ? (() => {
+      const bootstrap = bootThemeDocument(theme)
+      return body.toString()
+        .replace('<head>', `<head>${BOOT}<style>${bootstrap.style}</style>`)
+        .replace('<body>', `<body>${bootstrap.script}`)
+    })()
+    : new Uint8Array(body)
   return new Response(request.method === 'HEAD' ? null : content, {
     headers: { 'content-type': MIME[extname(target)] ?? 'application/octet-stream' },
   })

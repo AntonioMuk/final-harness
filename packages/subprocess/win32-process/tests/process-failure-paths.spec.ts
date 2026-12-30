@@ -197,7 +197,7 @@ describe('spawnInheritedJobProcess failure paths', () => {
         koffi.encode(result, 'uint32', 0)
         return 1
       }),
-      getVersion: vi.fn(() => 0x000A0000),
+      getVersion: vi.fn(() => 0x0000000A),
       closeHandle,
       formatMessageW: vi.fn(() => 0),
       ...overrides,

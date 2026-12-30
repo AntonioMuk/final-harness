@@ -335,7 +335,10 @@ export function applyGrepTool(ctx: Context, caps: GrepToolCaps): void {
       const input = parseGrepArgs(args)
       const argv = buildGrepCommand(input)
       const run = exec.host === undefined
-        ? await runRipgrep(ctx, exec, 'grep', argv, caps.rawOutputMaxBytes, caps.graceMs, caps.stderrMaxBytes)
+        ? await runRipgrep(ctx, exec, 'grep', argv, caps.rawOutputMaxBytes, caps.graceMs, caps.stderrMaxBytes, {
+          kind: 'grep', pattern: input.pattern, ...input.path === undefined ? {} : { path: input.path },
+          ...input.include === undefined ? {} : { include: input.include },
+        })
         : await searchExecHost(exec, exec.host, 'grep', argv, caps.rawOutputMaxBytes)
 
       const all: GrepMatch[] = []

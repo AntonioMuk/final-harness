@@ -90,6 +90,9 @@ function createProductApi(): DshDesktopProductApi {
 }
 
 if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
+  if (process.argv.includes('--dsh-legacy-windows')) {
+    contextBridge.exposeInMainWorld('__DSH_RENDER_TIER__', 'compat')
+  }
   // Chromium commits about:blank without Electron's cancellable navigation events.
   navigation.addEventListener('navigate', (event) => {
     if (new URL(event.destination.url).protocol === 'about:') event.preventDefault()

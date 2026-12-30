@@ -10,12 +10,13 @@ using MS.WindowsAPICodePack.Internal;
 
 namespace DeepSeek.Cua.Windows;
 
-internal sealed record ShellApplication(string AppId, string DisplayName, bool HasShellName);
+internal sealed record ShellApplication(string AppId, string DisplayName, bool HasShellName, string? LaunchTarget = null);
 internal sealed record ShellCatalog(ShellApplication[] Applications, int Omitted);
 internal sealed record ResolvedWindow(nint Handle, string AppId, string? ExecutablePath, string ProcessName,
     uint ProcessId, uint? IntegrityLevel);
 internal sealed record WindowObservation(ResolvedWindow[] Windows, int Denied, int Gone);
-internal sealed record CatalogApplication(string AppId, string DisplayName, string? ExecutablePath, bool IsRunning);
+internal sealed record CatalogApplication(string AppId, string DisplayName, string? ExecutablePath, bool IsRunning,
+    string? LaunchTarget = null);
 
 internal static class DesktopWindows
 {
@@ -102,26 +103,40 @@ internal static class DesktopWindows
             var path = Applications.ResolveExecutable(selector);
             var appId = path;
             var name = Applications.DisplayName(path);
+            var launchTarget = path;
+            if (!WindowsSupport.SupportsAppsFolder)
+            {
+                var shortcut = await context.Sta.Invoke(_ => FindStartMenuApplication(path, context), context.Cancellation);
+                if (shortcut is not null)
+                {
+                    if (shortcut.HasShellName && !string.IsNullOrWhiteSpace(shortcut.DisplayName)) name = shortcut.DisplayName;
+                    launchTarget = shortcut.LaunchTarget ?? path;
+                }
+            }
             var windows = Observe(context).Windows;
             context.Check();
             return new AppState(Guid.NewGuid().ToString("N"), appId, name,
                 ApplicationAuthorization.Create(appId, name, path),
-                windows.Any(window => string.Equals(window.AppId, appId, StringComparison.Ordinal)), path);
+                windows.Any(window => string.Equals(window.AppId, appId, StringComparison.Ordinal)), launchTarget);
         }
         var applications = await Discover(context, includeWindowOnly: true);
         var application = SelectApplication(applications, selector);
         context.Check();
+        var iconPath = Path.IsPathFullyQualified(application.AppId) ? application.AppId : @"shell:AppsFolder\" + application.AppId;
+        var launch = application.LaunchTarget
+            ?? (Path.IsPathFullyQualified(application.AppId) ? application.AppId : @"shell:AppsFolder\" + application.AppId);
         return new AppState(Guid.NewGuid().ToString("N"), application.AppId, application.DisplayName,
-            ApplicationAuthorization.Create(application.AppId, application.DisplayName, @"shell:AppsFolder\" + application.AppId),
-            application.IsRunning, @"shell:AppsFolder\" + application.AppId);
+            ApplicationAuthorization.Create(application.AppId, application.DisplayName, iconPath),
+            application.IsRunning, launch);
     }
 
     private static async Task<CatalogApplication[]> Discover(RequestContext context, bool includeWindowOnly)
     {
-        var catalog = await context.Sta.Invoke(_ => ReadAppsFolder(context), context.Cancellation);
+        var catalog = await context.Sta.Invoke(_ => WindowsSupport.SupportsAppsFolder ? ReadAppsFolder(context) : ReadStartMenu(context),
+            context.Cancellation);
         var observation = Observe(context);
         if (catalog.Omitted > 0)
-            Console.Error.WriteLine($"NATIVE_DISCOVERY: omitted {catalog.Omitted} AppsFolder items without an application identity");
+            Console.Error.WriteLine($"NATIVE_DISCOVERY: omitted {catalog.Omitted} catalog items without an application identity");
         ReportWindowOmissions(observation);
         var applications = Merge(catalog.Applications, observation.Windows, includeWindowOnly);
         context.Check();
@@ -172,6 +187,86 @@ internal static class DesktopWindows
         }
     }
 
+    private static ShellCatalog ReadStartMenu(RequestContext context)
+    {
+        var files = new List<string>();
+        EnumerateShortcuts(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), files, context);
+        EnumerateShortcuts(Environment.GetFolderPath(Environment.SpecialFolder.Programs), files, context);
+        var applications = new List<ShellApplication>();
+        foreach (var file in files)
+        {
+            context.Check();
+            var target = ShortcutTarget(file, context);
+            if (target is null) continue;
+            string resolved;
+            try { resolved = Applications.ResolveExecutable(target); }
+            catch (NativeFailure) { continue; }
+            var name = Path.GetFileNameWithoutExtension(file);
+            var hasName = !string.IsNullOrWhiteSpace(name);
+            applications.Add(new(resolved, hasName ? name : resolved, hasName, file));
+        }
+        applications.Sort((left, right) =>
+        {
+            var order = string.CompareOrdinal(left.AppId, right.AppId);
+            if (order != 0) return order;
+            order = string.CompareOrdinal(left.DisplayName, right.DisplayName);
+            return order != 0 ? order : string.CompareOrdinal(left.LaunchTarget, right.LaunchTarget);
+        });
+        return new(applications.ToArray(), 0);
+    }
+
+    private static ShellApplication? FindStartMenuApplication(string path, RequestContext context)
+    {
+        foreach (var application in ReadStartMenu(context).Applications)
+            if (string.Equals(application.AppId, path, StringComparison.Ordinal)
+                || string.Equals(application.AppId, path, StringComparison.OrdinalIgnoreCase)) return application;
+        return null;
+    }
+
+    private static void EnumerateShortcuts(string root, List<string> files, RequestContext context)
+    {
+        if (string.IsNullOrEmpty(root)) return;
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            context.Check();
+            var directory = pending.Pop();
+            try
+            {
+                files.AddRange(Directory.GetFiles(directory, "*.lnk"));
+                foreach (var child in Directory.GetDirectories(directory)) pending.Push(child);
+            }
+            catch (Exception error) when (error is UnauthorizedAccessException or IOException or DirectoryNotFoundException)
+            {
+                // Inaccessible Start Menu folders are omitted without failing application discovery.
+            }
+        }
+    }
+
+    private static string? ShortcutTarget(string path, RequestContext context)
+    {
+        object? instance = null;
+        try
+        {
+            context.Check();
+            instance = new ShellLink();
+            if (((IPersistFile)instance).Load(path, 0) < 0) return null;
+            var buffer = new StringBuilder(32768);
+            if (((IShellLinkW)instance).GetPath(buffer, buffer.Capacity, 0, 0) < 0) return null;
+            var target = buffer.ToString();
+            if (!Path.IsPathFullyQualified(target)
+                || !string.Equals(Path.GetExtension(target), ".exe", StringComparison.OrdinalIgnoreCase)) return null;
+            return target;
+        }
+        catch (Exception error) when (error is COMException or IOException or UnauthorizedAccessException
+            or InvalidCastException or ArgumentException or EntryPointNotFoundException)
+        {
+            return null;
+        }
+        finally { if (instance is not null && Marshal.IsComObject(instance)) Marshal.FinalReleaseComObject(instance); }
+    }
+
     private static CatalogApplication SelectApplication(IReadOnlyList<CatalogApplication> applications, string selector)
     {
         if (string.IsNullOrEmpty(selector))
@@ -188,8 +283,8 @@ internal static class DesktopWindows
         {
             if (string.IsNullOrEmpty(shell.AppId)) continue;
             if (!applications.TryGetValue(shell.AppId, out var existing))
-                applications.Add(shell.AppId, new(shell.AppId, shell.DisplayName, shell.HasShellName, shellNamed: true));
-            else existing.PreferShellName(shell.DisplayName, shell.HasShellName);
+                applications.Add(shell.AppId, new(shell.AppId, shell.DisplayName, shell.HasShellName, shellNamed: true, shell.LaunchTarget));
+            else existing.PreferShellName(shell.DisplayName, shell.HasShellName, shell.LaunchTarget);
         }
         foreach (var window in windows.OrderBy(window => window.AppId, StringComparer.Ordinal)
                      .ThenBy(window => (long)window.Handle))
@@ -198,7 +293,7 @@ internal static class DesktopWindows
             if (!applications.TryGetValue(window.AppId, out var builder))
             {
                 if (!includeWindowOnly) continue;
-                builder = new(window.AppId, window.ProcessName, hasShellName: false, shellNamed: false);
+                builder = new(window.AppId, window.ProcessName, hasShellName: false, shellNamed: false, launchTarget: null);
                 applications.Add(window.AppId, builder);
             }
             builder.Add(window);
@@ -207,18 +302,25 @@ internal static class DesktopWindows
             .OrderBy(application => application.AppId, StringComparer.Ordinal).ToArray();
     }
 
-    private sealed class Builder(string appId, string displayName, bool hasShellName, bool shellNamed)
+    private sealed class Builder(string appId, string displayName, bool hasShellName, bool shellNamed, string? launchTarget)
     {
         private readonly HashSet<string> executablePaths = new(StringComparer.Ordinal);
         private readonly HashSet<string> processNames = new(StringComparer.Ordinal);
         private string shellDisplayName = displayName;
         private bool shellNameProvided = hasShellName;
+        private string? shellLaunchTarget = launchTarget;
 
-        internal void PreferShellName(string candidate, bool provided)
+        internal void PreferShellName(string candidate, bool provided, string? target)
         {
-            if (provided && !shellNameProvided) { shellDisplayName = candidate; shellNameProvided = true; }
+            if (provided && !shellNameProvided)
+            {
+                shellDisplayName = candidate; shellNameProvided = true; shellLaunchTarget = target;
+            }
             else if (provided == shellNameProvided && string.CompareOrdinal(candidate, shellDisplayName) < 0)
-                shellDisplayName = candidate;
+            {
+                shellDisplayName = candidate; shellLaunchTarget = target;
+            }
+            else if (shellLaunchTarget is null) shellLaunchTarget = target;
         }
 
         internal void Add(ResolvedWindow window)
@@ -232,7 +334,7 @@ internal static class DesktopWindows
             var name = shellNamed ? shellDisplayName
                 : processNames.Count == 0 ? shellDisplayName : processNames.Min(StringComparer.Ordinal)!;
             var executablePath = executablePaths.Count == 1 ? executablePaths.First() : null;
-            return new(appId, name, executablePath, processNames.Count != 0);
+            return new(appId, name, executablePath, processNames.Count != 0, shellLaunchTarget);
         }
     }
 
@@ -385,6 +487,8 @@ internal static class DesktopWindows
     private static string? ReadWindowAumid(nint handle, RequestContext context)
     {
         context.Check();
+        // Windows 7 windows have no AppsFolder identity; the executable path is their stable application id.
+        if (!WindowsSupport.SupportsAppsFolder) return null;
         var read = context.Sta.InvokeSync(_ => ReadWindowAumidCore(handle, context), context.Cancellation);
         context.Check();
         return read;
@@ -430,6 +534,7 @@ internal static class DesktopWindows
     private static string? ReadProcessAumid(nint process, RequestContext context)
     {
         context.Check();
+        if (!WindowsSupport.SupportsAppsFolder) return null;
         uint length = 0;
         var status = Win32.GetApplicationUserModelId(process, ref length, null);
         if (status == 0) throw Unavailable();
@@ -488,4 +593,30 @@ internal static class DesktopWindows
 
     private static NativeFailure Unavailable()
         => new("APP_IDENTITY_UNAVAILABLE", "The window application identity could not be resolved; retry after its owner is available");
+
+    [ComImport]
+    [Guid("00021401-0000-0000-C000-000000000046")]
+    private class ShellLink { }
+
+    [ComImport]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [Guid("000214F9-0000-0000-C000-000000000046")]
+    private interface IShellLinkW
+    {
+        [PreserveSig]
+        int GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder file, int maximum, nint findData, uint flags);
+    }
+
+    [ComImport]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [Guid("0000010b-0000-0000-C000-000000000046")]
+    private interface IPersistFile
+    {
+        [PreserveSig] int GetClassID(out Guid classId);
+        [PreserveSig] int IsDirty();
+        [PreserveSig] int Load([MarshalAs(UnmanagedType.LPWStr)] string fileName, uint mode);
+        [PreserveSig] int Save([MarshalAs(UnmanagedType.LPWStr)] string fileName, [MarshalAs(UnmanagedType.Bool)] bool remember);
+        [PreserveSig] int SaveCompleted([MarshalAs(UnmanagedType.LPWStr)] string fileName);
+        [PreserveSig] int GetCurFile([MarshalAs(UnmanagedType.LPWStr)] out string fileName);
+    }
 }

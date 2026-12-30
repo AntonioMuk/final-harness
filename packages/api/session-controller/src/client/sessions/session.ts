@@ -55,6 +55,17 @@ export const PAGE_MESSAGES = 50
 
 const HISTORY_PAGE_OPTIONS = { maxMessages: 500, turnWindow: { minMessages: PAGE_MESSAGES, minTurns: 2 } }
 
+/** Initial message cap on the compat render tier, where large first windows render slowly. */
+const COMPAT_INITIAL_PAGE_MESSAGES = 40
+
+/** Initial page budget: legacy Windows renderers load fewer messages to open large sessions quickly. */
+function initialHistoryPageOptions(): typeof HISTORY_PAGE_OPTIONS {
+  const compat = typeof document !== 'undefined' && document.documentElement.dataset.renderTier === 'compat'
+  return compat
+    ? { maxMessages: COMPAT_INITIAL_PAGE_MESSAGES, turnWindow: { minMessages: 20, minTurns: 1 } }
+    : HISTORY_PAGE_OPTIONS
+}
+
 /** Minimum messages per page while a turn jump loops backwards. */
 export const JUMP_PAGE_MESSAGES = 200
 
@@ -778,7 +789,7 @@ export class Session implements SessionFace {
     })
     this.events = events
     try {
-      await events.open(HISTORY_PAGE_OPTIONS)
+      await events.open(initialHistoryPageOptions())
       if (generation !== this.openGeneration || this.events !== events) return
       this.openState = 'open'
     } catch (error) {

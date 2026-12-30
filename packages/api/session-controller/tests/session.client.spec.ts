@@ -350,6 +350,23 @@ describe('buffered older pages', () => {
 })
 
 describe('paging', () => {
+  it('opens with the smaller first page on the compat render tier', async ({ mock, start }) => {
+    const newer = plainTurn(SessionSeq(0), 0, '新问', '新答')
+    const session = await sessionBench(mock, start, SID)
+    mock.stream(FOLLOW, followScript(history(newer)))
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
+    Object.defineProperty(globalThis, 'document', {
+      value: { documentElement: { dataset: { renderTier: 'compat' } } }, configurable: true,
+    })
+    try {
+      await session.open()
+    } finally {
+      if (descriptor === undefined) Reflect.deleteProperty(globalThis, 'document')
+      else Object.defineProperty(globalThis, 'document', descriptor)
+    }
+    expect(mock.log.requests(FOLLOW)).toMatchObject([{ maxMessages: 40, turnWindow: { minMessages: 20, minTurns: 1 } }])
+  })
+
   it('prepends an older page and keeps seq continuity', async ({ mock, start }) => {
     const older = plainTurn(SessionSeq(0), 0, '旧问', '旧答')
     const newer = plainTurn(SessionSeq(6), 1, '新问', '新答')

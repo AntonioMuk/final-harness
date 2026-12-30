@@ -46,9 +46,12 @@ internal static class WindowInputMonitor
         if (target == 0) target = Win32.WindowFromPoint(new() { X = (short)position, Y = (short)(position >> 16) });
         if ((buttons & Scroll) != 0)
         {
-            if (!Win32.SystemParametersInfo(SpiGetMouseWheelRouting, 0, out var route, 0)) return;
-            if (route == RouteFocus) target = thread.Focus;
-            else if (route != RoutePointer) return;
+            // Windows 7 lacks the wheel routing setting; its default routes to the window under the pointer.
+            if (Win32.SystemParametersInfo(SpiGetMouseWheelRouting, 0, out var route, 0))
+            {
+                if (route == RouteFocus) target = thread.Focus;
+                else if (route != RoutePointer) return;
+            }
         }
         Record(activity, target, time);
     }

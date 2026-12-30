@@ -19,6 +19,18 @@ import './base.css'
 /** Module transport hook replaced by jsdom tests. */
 export type BootSeams = Pick<ClientModuleCreateOptions, 'loadBundle' | 'resolveAsset'>
 
+const LEGACY_WINDOWS_USER_AGENT = /Windows NT 6\.[01]\b/i
+
+/**
+ * Mark renderers on legacy Windows (no GPU compositing) so CSS avoids live blur and perpetual motion.
+ * @param doc - document whose root receives the render tier marker.
+ * @param userAgent - renderer user agent string.
+ */
+export function markRenderTier(doc: Document, userAgent: string): void {
+  const shellTier = (globalThis as { __DSH_RENDER_TIER__?: unknown }).__DSH_RENDER_TIER__
+  if (shellTier === 'compat' || LEGACY_WINDOWS_USER_AGENT.test(userAgent)) doc.documentElement.dataset.renderTier = 'compat'
+}
+
 /** Browser boot entry consumed by `apps/web`. */
 export class AppWebEntry {
   private readonly container: HTMLElement
@@ -36,6 +48,7 @@ export class AppWebEntry {
    */
   constructor(container: HTMLElement, seams?: BootSeams) {
     this.container = container
+    markRenderTier(container.ownerDocument, navigator.userAgent)
     this.seams = seams
     this.page = new BootPage(container)
   }

@@ -41,8 +41,16 @@ internal sealed class WindowNotifications(int maxDiffNotifications)
                 unsubscribe.Push(() => Automation.RemoveAutomationPropertyChangedEventHandler(root, property));
                 foreach (var eventId in new[] { TextPattern.TextChangedEvent, TextPattern.TextSelectionChangedEvent })
                 {
-                    Automation.AddAutomationEventHandler(eventId, root, TreeScope.Subtree, text);
-                    unsubscribe.Push(() => Automation.RemoveAutomationEventHandler(eventId, root, text));
+                    try
+                    {
+                        Automation.AddAutomationEventHandler(eventId, root, TreeScope.Subtree, text);
+                        unsubscribe.Push(() => Automation.RemoveAutomationEventHandler(eventId, root, text));
+                    }
+                    catch (Exception error) when (error is COMException or InvalidOperationException or ArgumentException
+                        or ElementNotAvailableException)
+                    {
+                        // Older UI Automation providers may not expose text events; structure and property diffs remain.
+                    }
                 }
             }
             catch

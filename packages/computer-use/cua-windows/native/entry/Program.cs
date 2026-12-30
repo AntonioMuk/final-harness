@@ -7,9 +7,9 @@ using var exceptionLog = args.Contains("--shared-server", StringComparer.Ordinal
 
 try
 {
-    if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+    if (!WindowsSupport.IsWindows7OrLater)
     {
-        throw new NativeFailure("UNSUPPORTED", "Windows CUA requires Windows 10 build 19041 or later");
+        throw new NativeFailure("UNSUPPORTED", "Windows CUA requires Windows 7 SP1 or later");
     }
 
     var serve = new Option<bool>("--serve") { Arity = ArgumentArity.Zero };

@@ -543,6 +543,29 @@ describe('client bundle activation', () => {
     },
   )
 
+  it.each(['string', 'import-only'] as const)(
+    'finds a package that does not export package.json without Node loader internals (%s main)',
+    (mainKind) => {
+      const packageName = `@fixture/no-manifest-export-${mainKind}`
+      const clientPath = writePackage(packageName, {
+        dsh: { client: { platform: 'web' } },
+        exports: {
+          '.': mainKind === 'string' ? './index.js' : { import: './index.js' },
+          './client': './lib/client.js',
+        },
+      })
+      const packageRoot = dirname(dirname(clientPath))
+      writeFileSync(join(packageRoot, 'index.js'), 'export default {}\n')
+      mkdirSync(dirname(clientPath), { recursive: true })
+      writeFileSync(clientPath, 'module.exports = {}\n')
+
+      const { service } = constructWithRoute([packageName])
+
+      expect(service.clientPath(packageName)).toBe(clientPath)
+      expect(service.graph().entries.map(entry => entry.id)).toEqual([packageName])
+    },
+  )
+
   it.each(['v1', 'v2', 'worker'] as const)(
     'derives a file entry package id through the %s Loader resolver',
     (version) => {

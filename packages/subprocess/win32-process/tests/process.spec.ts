@@ -60,7 +60,7 @@ function inheritedApi(overrides: Partial<Win32ProcessBindings> = {}): {
       koffi.encode(result, 'uint32', 0)
       return 1
     }),
-    getVersion: vi.fn(() => 0x000A0000),
+    getVersion: vi.fn(() => 0x0000000A),
     formatMessageW: vi.fn(() => 0),
     ...overrides,
     createProcessAsUserW,
@@ -121,7 +121,7 @@ describe('spawnInheritedJobProcess', () => {
     )
   })
 
-  it('requests breakaway from an inherited Windows 7 Job before assigning the child', () => {
+  it('requests breakaway from an inherited Job on Windows with nested Jobs before assigning the child', () => {
     const createProcessAsUserW = vi.fn((
       _token: unknown, _app: unknown, _line: unknown, _pa: unknown, _ta: unknown,
       _inherit: unknown, flags: number, _env: unknown, _cwd: unknown, _si: unknown, info: NativePtr,
@@ -132,8 +132,10 @@ describe('spawnInheritedJobProcess', () => {
       })
       return 1
     })
+    const assignProcessToJobObject = vi.fn(() => 1)
     const { api } = inheritedApi({
       createProcessAsUserW,
+      assignProcessToJobObject,
       isProcessInJob: vi.fn((_process: NativePtr, _job: NativePtr | null, result: NativePtr) => {
         koffi.encode(result, 'uint32', 1)
         return 1
@@ -142,29 +144,27 @@ describe('spawnInheritedJobProcess', () => {
     const child = spawnInheritedJobProcess(api, { command: 'cmd.exe', args: [], cwd: 'C:\\work', token })
     expect(child).toEqual({ pid: 1234, process: 60n, job: 50n })
     expect(createProcessAsUserW).toHaveBeenCalledOnce()
+    expect(assignProcessToJobObject).toHaveBeenCalledWith(50n, 60n)
   })
 
-  it('falls back to the inherited Windows 7 Job when the parent Job forbids breakaway', () => {
-    const calls: number[] = []
+  it('keeps a child in the inherited Windows 7 Job without breakaway or a second Job', () => {
+    const flags: number[] = []
     const createProcessAsUserW = vi.fn((
       _token: unknown, _app: unknown, _line: unknown, _pa: unknown, _ta: unknown,
-      _inherit: unknown, flags: number, _env: unknown, _cwd: unknown, _si: unknown, info: NativePtr,
+      _inherit: unknown, creationFlags: number, _env: unknown, _cwd: unknown, _si: unknown, info: NativePtr,
     ) => {
-      calls.push(flags)
-      if ((flags & CREATE_BREAKAWAY_FROM_JOB) !== 0) return 0
+      flags.push(creationFlags)
       koffi.encode(info, processInformationType(), {
         hProcess: 60n, hThread: 61n, dwProcessId: 1234, dwThreadId: 5678,
       })
       return 1
     })
     const closeHandle = vi.fn(() => 1)
-    const terminateProcess = vi.fn(() => 1)
+    const assignProcessToJobObject = vi.fn(() => 0)
     const { api } = inheritedApi({
       createProcessAsUserW,
-      assignProcessToJobObject: vi.fn(() => 0),
+      assignProcessToJobObject,
       closeHandle,
-      terminateProcess,
-      getLastError: vi.fn(() => 5),
       getVersion: vi.fn(() => 0x106),
       isProcessInJob: vi.fn((_process: NativePtr, _job: NativePtr | null, result: NativePtr) => {
         koffi.encode(result, 'uint32', 1)
@@ -173,7 +173,81 @@ describe('spawnInheritedJobProcess', () => {
     })
     const child = spawnInheritedJobProcess(api, { command: 'cmd.exe', args: [], cwd: 'C:\\work', token })
     expect(child).toEqual({ pid: 1234, process: 60n, job: null })
-    expect(calls).toEqual([CREATE_SUSPENDED | CREATE_BREAKAWAY_FROM_JOB, CREATE_SUSPENDED])
+    expect(flags).toEqual([CREATE_SUSPENDED])
+    expect(assignProcessToJobObject).not.toHaveBeenCalled()
+    expect(closeHandle).toHaveBeenCalledWith(50n)
+  })
+
+  it('assigns a private Job on Windows 7 when the caller is outside any Job', () => {
+    const createProcessAsUserW = vi.fn((
+      _token: unknown, _app: unknown, _line: unknown, _pa: unknown, _ta: unknown,
+      _inherit: unknown, flags: number, _env: unknown, _cwd: unknown, _si: unknown, info: NativePtr,
+    ) => {
+      expect(flags).toBe(CREATE_SUSPENDED)
+      koffi.encode(info, processInformationType(), {
+        hProcess: 60n, hThread: 61n, dwProcessId: 1234, dwThreadId: 5678,
+      })
+      return 1
+    })
+    const assignProcessToJobObject = vi.fn(() => 1)
+    const { api } = inheritedApi({
+      createProcessAsUserW,
+      assignProcessToJobObject,
+      getVersion: vi.fn(() => 0x106),
+    })
+    const child = spawnInheritedJobProcess(api, { command: 'cmd.exe', args: [], cwd: 'C:\\work', token })
+    expect(child).toEqual({ pid: 1234, process: 60n, job: 50n })
+    expect(assignProcessToJobObject).toHaveBeenCalledWith(50n, 60n)
+  })
+
+  it('retries without breakaway when a nested-Job parent forbids breakaway and assigns the child', () => {
+    const flags: number[] = []
+    const createProcessAsUserW = vi.fn((
+      _token: unknown, _app: unknown, _line: unknown, _pa: unknown, _ta: unknown,
+      _inherit: unknown, creationFlags: number, _env: unknown, _cwd: unknown, _si: unknown, info: NativePtr,
+    ) => {
+      flags.push(creationFlags)
+      if ((creationFlags & CREATE_BREAKAWAY_FROM_JOB) !== 0) return 0
+      koffi.encode(info, processInformationType(), {
+        hProcess: 60n, hThread: 61n, dwProcessId: 1234, dwThreadId: 5678,
+      })
+      return 1
+    })
+    const assignProcessToJobObject = vi.fn(() => 1)
+    const { api } = inheritedApi({
+      createProcessAsUserW,
+      assignProcessToJobObject,
+      getLastError: vi.fn(() => 5),
+      getVersion: vi.fn(() => 0x0000000A),
+      isProcessInJob: vi.fn((_process: NativePtr, _job: NativePtr | null, result: NativePtr) => {
+        koffi.encode(result, 'uint32', 1)
+        return 1
+      }),
+    })
+    const child = spawnInheritedJobProcess(api, { command: 'cmd.exe', args: [], cwd: 'C:\\work', token })
+    expect(child).toEqual({ pid: 1234, process: 60n, job: 50n })
+    expect(flags).toEqual([CREATE_SUSPENDED | CREATE_BREAKAWAY_FROM_JOB, CREATE_SUSPENDED])
+    expect(assignProcessToJobObject).toHaveBeenCalledWith(50n, 60n)
+  })
+
+  it('falls back to the inherited Windows 7 Job if assigning the second Job still fails', () => {
+    const closeHandle = vi.fn(() => 1)
+    const terminateProcess = vi.fn(() => 1)
+    let probes = 0
+    const { api } = inheritedApi({
+      assignProcessToJobObject: vi.fn(() => 0),
+      closeHandle,
+      terminateProcess,
+      getLastError: vi.fn(() => 5),
+      getVersion: vi.fn(() => 0x106),
+      isProcessInJob: vi.fn((_process: NativePtr, _job: NativePtr | null, result: NativePtr) => {
+        probes += 1
+        koffi.encode(result, 'uint32', probes === 1 ? 0 : 1)
+        return 1
+      }),
+    })
+    const child = spawnInheritedJobProcess(api, { command: 'cmd.exe', args: [], cwd: 'C:\\work', token })
+    expect(child).toEqual({ pid: 1234, process: 60n, job: null })
     expect(terminateProcess).not.toHaveBeenCalled()
     expect(closeHandle).toHaveBeenCalledWith(50n)
   })

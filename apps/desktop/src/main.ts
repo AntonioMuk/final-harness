@@ -9,7 +9,8 @@ import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { access, readFile, writeFile } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { release as osRelease } from 'node:os'
+import { dirname, isAbsolute, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { adoptMovedAppImage, installLinuxAppImageEntry } from './linux-appimage-entry.ts'
 import { fileURLToPath } from 'node:url'
@@ -65,6 +66,7 @@ import { DesktopMandatoryUpdateWindow } from './mandatory-update-window.ts'
 import { DesktopPolicyTestAuth } from './policy-test-auth.ts'
 import { readDesktopSettings } from './settings.ts'
 import { readDesktopLocaleCache, writeDesktopLocaleCache } from './locale-cache.ts'
+import { readDesktopThemeCache, readProfileThemePreference, writeDesktopThemeCache, type DesktopThemePreference } from './theme-cache.ts'
 import { DesktopUpdateDialog, type UpdateDialogOptions } from './update-dialog.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
 import { DesktopBrowserGuests } from './browser-guests.ts'
@@ -312,6 +314,10 @@ function chromeFallbackFill(): string {
   return nativeTheme.shouldUseDarkColors ? '#1b1b1c' : '#f9fafb'
 }
 
+function legacyWindows(): boolean {
+  return process.platform === 'win32' && /^6\./u.test(osRelease())
+}
+
 function createWindow(preload: string, show = false, primary = false): BrowserWindow {
   const window = new BrowserWindow({
     width: 1280,
@@ -348,6 +354,7 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
       webSecurity: true,
       webviewTag: primary,
       devTools: true,
+      ...(legacyWindows() ? { additionalArguments: ['--dsh-legacy-windows'] } : {}),
     },
   })
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -451,6 +458,13 @@ async function main(): Promise<void> {
   const updateJournal = journalDirectory === undefined ? undefined : new DesktopUpdateJournal(journalDirectory, app.getVersion())
   const resources = runtimeResources()
   const paths = resolveDesktopPaths()
+  const themePreference: { current: DesktopThemePreference } = {
+    current: readDesktopThemeCache(app.getPath('userData'))
+      ?? readProfileThemePreference(paths.profile)
+      ?? readProfileThemePreference(dirname(dirname(paths.profile)))
+      ?? 'system',
+  }
+  nativeTheme.themeSource = themePreference.current
   const development = !app.isPackaged
   const primaryRuntime = development
     ? developmentPrimaryRuntime()
@@ -493,6 +507,7 @@ async function main(): Promise<void> {
     if (failure?.status === 'rejected') throw failure.reason
   }
   let enteredWorkspace = false
+  let allowBootWindow = true
   // NSIS passes --updated when it launches the application after installation.
   let raiseAfterUpdate = process.platform === 'win32' && process.argv.includes('--updated')
   let shellInstallerOwnsQuit = false
@@ -717,7 +732,17 @@ async function main(): Promise<void> {
 
   const reconcileBackend = (): Promise<void> => {
     startup ??= (async () => {
-      await navigateMain(applicationUrl)
+      // Load the boot page and show the window before waiting for Host startup.
+      const navigation = navigateMain(applicationUrl)
+      void navigation.catch((_navigationError: unknown) => { /* Reported through did-fail-load and enterWorkspace. */ })
+      if (allowBootWindow && !quitting && !recovery.active && !enteredWorkspace) {
+        const bootWindow = mainWindow
+        if (bootWindow !== undefined && !bootWindow.isDestroyed() && !bootWindow.isVisible()) {
+          // Show the boot page while the Host starts; enterWorkspace activates the same window later.
+          bootWindow.showInactive()
+        }
+      }
+      await navigation
       await backend.start(async () => {
         await Promise.all([manager.applyRelease(), prepareHostEnvironment()])
       })
@@ -850,7 +875,7 @@ async function main(): Promise<void> {
     if (url.hostname === 'app') {
       if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/assets/')
         || ['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)) {
-        return serveWebDocument(request, join(resources.dsh, 'node_modules', '@deepseek-ai', 'dsh-web-frontend', 'dist'))
+        return serveWebDocument(request, join(resources.dsh, 'node_modules', '@deepseek-ai', 'dsh-web-frontend', 'dist'), themePreference.current)
       }
       if (backend.host === undefined || hostUrl === undefined || hostCookie === undefined) {
         return Promise.resolve(new Response(null, { status: 503 }))
@@ -952,7 +977,9 @@ async function main(): Promise<void> {
       || event.senderFrame !== mainWindow.webContents.mainFrame
       || !event.senderFrame.url.startsWith(`${SCHEME}://app/`)) return
     if (source !== 'light' && source !== 'dark' && source !== 'system') return
+    themePreference.current = source
     nativeTheme.themeSource = source
+    writeDesktopThemeCache(app.getPath('userData'), source)
   })
   ipcMain.handle(DESKTOP_IPC.localeBootstrap, async (event) => {
     if (event.sender !== mainWindow?.webContents || event.senderFrame !== mainWindow.webContents.mainFrame
@@ -1594,7 +1621,9 @@ async function main(): Promise<void> {
       console.warn('desktop settings: using local appearance preferences', error)
     }
     if (isQuitting() || recovery.active || backend.state.phase !== 'ready') return
+    themePreference.current = preferences.themePreference
     nativeTheme.themeSource = preferences.themePreference
+    writeDesktopThemeCache(app.getPath('userData'), preferences.themePreference)
     locale = resolveDesktopStartupLocale(preferences.localePreference, systemLanguages)
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
     windowsLanguage = locale.id
@@ -1698,6 +1727,7 @@ async function main(): Promise<void> {
     ? ('dshMandatoryUpdatePolicy' in manifest ? manifest.dshMandatoryUpdatePolicy : undefined)
     : developmentPolicy === undefined ? undefined : JSON.parse(developmentPolicy) as unknown
   const policyConfig = resolveDesktopPolicyConfig(policyInput, !app.isPackaged)
+  allowBootWindow = policyConfig === undefined
   if (policyConfig !== undefined) {
     if (policyConfig.authentication === 'feishu-test') {
       policyAuth = new DesktopPolicyTestAuth(policyConfig.origin, policyConfig.allowedAuthOrigins, locale,

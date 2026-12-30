@@ -15,6 +15,7 @@ import type {} from '@deepseek-ai/dsh-cmdline'
 import { handleError } from './error.ts'
 import { PackageManifests } from './package-manifest.ts'
 import { ModuleFiles } from './module-files.ts'
+import { loadLegacyEsmLoader, type LegacyEsmLoader } from './legacy-loader.ts'
 import type {} from '@deepseek-ai/cordis-plugin-timer'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
@@ -39,6 +40,15 @@ declare module '@deepseek-ai/cordis' {
      */
     'hmr/reload'(reloads: Map<Plugin, Reload>): void
   }
+}
+
+/** The module URL a Node 22 job exposes directly or a Node 16 job keeps on its ModuleWrap. */
+function moduleJobUrl(job: ModuleJob): string {
+  const direct: unknown = Reflect.get(job, 'url')
+  if (typeof direct === 'string') return direct
+  const moduleUrl: unknown = job.module === undefined ? undefined : Reflect.get(job.module, 'url')
+  if (typeof moduleUrl === 'string') return moduleUrl
+  throw new Error('HMR module job has no URL')
 }
 
 function canonicalPath(filename: string): string {
@@ -71,9 +81,10 @@ export interface HmrConfig extends ChokidarOptions {
 async function loadDependencies(job: ModuleJob, ignored = new Set<string>(), includeNodeModules = false) {
   const dependencies = new Set<string>()
   async function traverse(job: ModuleJob) {
-    if (ignored.has(job.url) || dependencies.has(job.url)) return
-    if (job.url.startsWith('node:') || (!includeNodeModules && job.url.includes('/node_modules/'))) return
-    dependencies.add(job.url)
+    const url = moduleJobUrl(job)
+    if (ignored.has(url) || dependencies.has(url)) return
+    if (url.startsWith('node:') || (!includeNodeModules && url.includes('/node_modules/'))) return
+    dependencies.add(url)
     const children = await linkedJobs(job)
     await Promise.all(children.map(traverse))
   }
@@ -93,21 +104,7 @@ export interface Reload {
 class EntryNamespaces {
   private readonly names = new Map<string, Set<unknown>>()
 
-  constructor(private internal: ModuleLoader, private moduleUrls: ReadonlyMap<unknown, string>) {}
-
-  static getModuleUrls(internal: ModuleLoader): Map<unknown, string> {
-    const moduleUrls = new Map<unknown, string>()
-    for (const url of internal.loadCache.keys()) {
-      const job = internal.loadCache.get(url)
-      if (!job?.module) continue
-      try {
-        moduleUrls.set(job.module.getNamespace(), url)
-      } catch (_error) {
-        // Node also caches unfinished jobs whose namespace is not available yet.
-      }
-    }
-    return moduleUrls
-  }
+  constructor(private resolveUrl: (name: string, baseUrl: string, moduleNamespace: unknown) => Promise<Pick<ResolveResult, 'url'>>) {}
 
   add(name: string, moduleNamespace: unknown): this {
     const namespaces = this.names.get(name) ?? new Set<unknown>()
@@ -126,15 +123,7 @@ class EntryNamespaces {
   }
 
   async resolve(name: string, baseUrl: string, moduleNamespace: unknown): Promise<Pick<ResolveResult, 'url'>> {
-    if (moduleNamespace === undefined || name.startsWith('cordis:')) {
-      switch (this.internal.version) {
-        case 'v1': return await this.internal.resolve(name, baseUrl, {})
-        case 'v2': return this.internal.resolveSync(baseUrl, { specifier: name, attributes: {} })
-      }
-    }
-    const url = this.moduleUrls.get(moduleNamespace)
-    if (url === undefined) throw new Error(`HMR cannot locate the loaded module for ${name} from ${baseUrl}`)
-    return { url }
+    return this.resolveUrl(name, baseUrl, moduleNamespace)
   }
 }
 
@@ -160,9 +149,9 @@ class ReloadModules {
   }
 
   add(job: ModuleJob, plugin: Plugin): this {
-    assert(job.module, `HMR pending module is missing: ${job.url}`)
+    assert(job.module, `HMR pending module is missing: ${moduleJobUrl(job)}`)
     const moduleNamespace: unknown = job.module.getNamespace()
-    this.modules.set(moduleNamespace, { filename: job.url, moduleNamespace, plugin })
+    this.modules.set(moduleNamespace, { filename: moduleJobUrl(job), moduleNamespace, plugin })
     return this
   }
 
@@ -228,7 +217,9 @@ class Hmr extends Service {
   public baseDir: string
 
   private readonly ownerContext: Context
-  private internal: ModuleLoader
+  private internal: ModuleLoader | undefined
+  /** Node 16-compatible cache surface used when the vendored loader exposes no internal ModuleLoader. */
+  private legacy: LegacyEsmLoader | undefined
   private watcher: FSWatcher | undefined
 
   /**
@@ -307,11 +298,24 @@ class Hmr extends Service {
   constructor(ctx: Context, public config: HmrConfig) {
     super(ctx, 'hmr')
     this.ownerContext = ctx
-    if (!this.ctx.loader.internal) {
-      throw new Error('--expose-internals is required for HMR service')
-    }
     this.internal = this.ctx.loader.internal
+    if (this.internal === undefined) {
+      this.legacy = loadLegacyEsmLoader()
+      if (this.legacy === undefined) {
+        throw new Error('--expose-internals is required for HMR service')
+      }
+    }
     this.baseDir = fileURLToPath(new URL(config.base || '.', ctx.baseUrl))
+  }
+
+  /**
+   * The module cache as a Map; both Node 22 LoadCache and Node 16 ModuleMap expose Map slots with per-format jobs.
+   */
+  private esmCacheMap(): Map<string, unknown> | undefined {
+    if (this.legacy !== undefined) return this.legacy.moduleMap
+    if (this.internal === undefined) return undefined
+    const cache: unknown = Reflect.get(this.internal, 'loadCache')
+    return cache === undefined ? undefined : cache as Map<string, unknown>
   }
 
   /**
@@ -319,23 +323,72 @@ class Hmr extends Service {
    * retains this cache even when asynchronous module hooks run in a separate thread.
    */
   private esmJob(url: string): ModuleJob | undefined {
-    return this.hasEsmCache() ? this.internal.loadCache.get(url) : undefined
+    if (this.legacy !== undefined) {
+      const entry = Map.prototype.get.call(this.legacy.moduleMap, url) as Partial<Record<string, ModuleJob>> | undefined
+      return entry?.javascript
+    }
+    if (this.internal === undefined || !this.hasEsmCache()) return undefined
+    return this.internal.loadCache.get(url)
   }
 
   /** Whether this thread keeps a Node ES module cache; the packed worker loader keeps none. */
   private hasEsmCache(): boolean {
-    const cache: unknown = Reflect.get(this.internal, 'loadCache')
-    return cache !== undefined
+    return this.legacy !== undefined || this.esmCacheMap() !== undefined
   }
 
   /** Whether the ES module cache holds a job for a URL; `false` when this thread keeps no ES module cache. */
   private esmHas(url: string, type?: string): boolean {
-    return this.hasEsmCache() && (type === undefined ? this.internal.loadCache.has(url) : this.internal.loadCache.has(url, type))
+    if (this.legacy !== undefined) {
+      const entry = Map.prototype.get.call(this.legacy.moduleMap, url) as Partial<Record<string, ModuleJob>> | undefined
+      return entry !== undefined && (type === undefined ? entry.javascript !== undefined : entry[type] !== undefined)
+    }
+    if (this.internal === undefined || !this.hasEsmCache()) return false
+    return type === undefined ? this.internal.loadCache.has(url) : this.internal.loadCache.has(url, type)
   }
 
   /** ES module cache keys, empty when this thread keeps no ES module cache. */
   private esmUrls(): string[] {
-    return this.hasEsmCache() ? [...Map.prototype.keys.call(this.internal.loadCache) as Iterable<string>] : []
+    const cache = this.esmCacheMap()
+    return cache === undefined ? [] : [...Map.prototype.keys.call(cache) as Iterable<string>]
+  }
+
+  /** Module jobs in the ES module cache, normalized across Node versions. */
+  private* moduleJobs(): Generator<ModuleJob> {
+    const cache = this.esmCacheMap()
+    if (cache === undefined) return
+    for (const value of Map.prototype.values.call(cache) as Iterable<Partial<Record<string, ModuleJob>>>) {
+      yield* Object.values(value).filter(job => job !== undefined)
+    }
+  }
+
+  /** Namespaces of loaded module jobs mapped to their URLs. */
+  private moduleUrls(): Map<unknown, string> {
+    const moduleUrls = new Map<unknown, string>()
+    for (const url of this.esmUrls()) {
+      const job = this.esmJob(url)
+      if (!job?.module) continue
+      try {
+        moduleUrls.set(job.module.getNamespace(), url)
+      } catch (_error) {
+        // Node also caches unfinished jobs whose namespace is not available yet.
+      }
+    }
+    return moduleUrls
+  }
+
+  /** Resolve an entry specifier through the Node loader surface available on this Node version. */
+  private async resolveEntry(name: string, baseUrl: string, moduleNamespace: unknown, moduleUrls: ReadonlyMap<unknown, string>): Promise<Pick<ResolveResult, 'url'>> {
+    if (moduleNamespace === undefined || name.startsWith('cordis:')) {
+      if (this.legacy !== undefined) return await this.legacy.resolve(name, baseUrl, {})
+      if (this.internal === undefined) throw new Error('HMR module loader is unavailable')
+      switch (this.internal.version) {
+        case 'v1': return await this.internal.resolve(name, baseUrl, {})
+        case 'v2': return this.internal.resolveSync(baseUrl, { specifier: name, attributes: {} })
+      }
+    }
+    const url = moduleUrls.get(moduleNamespace)
+    if (url === undefined) throw new Error(`HMR cannot locate the loaded module for ${name} from ${baseUrl}`)
+    return { url }
   }
 
   /** ES module cache keys and CommonJS cache filenames as URLs. */
@@ -522,7 +575,7 @@ class Hmr extends Service {
     const job = this.esmJob(url)
     if (!job) return []
     const linked = await job.linked
-    return Array.prototype.map.call(linked, (job: ModuleJob) => job.url) as string[]
+    return Array.prototype.map.call(linked, (job: ModuleJob) => moduleJobUrl(job)) as string[]
   }
 
   /**
@@ -592,7 +645,9 @@ class Hmr extends Service {
 
     const pending = new Map<ModuleJob, Plugin>()
     const reloads = new Map<Plugin, Reload>()
-    const moduleUrls = EntryNamespaces.getModuleUrls(this.internal)
+    const moduleUrls = this.moduleUrls()
+    const resolveUrl = (name: string, baseUrl: string, moduleNamespace: unknown) =>
+      this.resolveEntry(name, baseUrl, moduleNamespace, moduleUrls)
 
     // Build a map of plugin names per config tree URL.
     // Plugin entry files are treated as atomic reload units.
@@ -600,7 +655,7 @@ class Hmr extends Service {
     for (const entry of this.ctx.loader.entries()) {
       const baseUrl = entry.parent.tree.ctx.baseUrl
       if (baseUrl === undefined) throw new Error('HMR entry tree has no base URL')
-      const names = nameMap.get(baseUrl) ?? new EntryNamespaces(this.internal, moduleUrls)
+      const names = nameMap.get(baseUrl) ?? new EntryNamespaces(resolveUrl)
       names.add(entry.options.name, entry.moduleNamespace)
       nameMap.set(baseUrl, names)
     }
@@ -624,9 +679,10 @@ class Hmr extends Service {
 
     // Check each pending plugin's dependency tree for accepted files
     for (const [job, plugin] of pending) {
-      this.declined.delete(job.url)
+      const url = moduleJobUrl(job)
+      this.declined.delete(url)
       const dependencies = [...await loadDependencies(job, this.declined)]
-      this.declined.add(job.url)
+      this.declined.add(url)
 
       if (dependencies.length === 0) {
         pending.delete(job)
@@ -638,7 +694,7 @@ class Hmr extends Service {
       const runtime = this.ctx.registry.get(plugin)
       if (ReloadModules.include(reloads, plugin, job, runtime)) continue
       reloads.set(plugin, {
-        filename: job.url,
+        filename: url,
         runtime,
         modules: new ReloadModules().add(job, plugin),
       })
@@ -646,7 +702,7 @@ class Hmr extends Service {
 
     // Re-export roots of a replaced runtime must not retain bindings to its old modules.
     for (const [job, plugin] of pending) {
-      if (ReloadModules.include(reloads, plugin, job, this.ctx.registry.get(plugin))) this.accepted.add(job.url)
+      if (ReloadModules.include(reloads, plugin, job, this.ctx.registry.get(plugin))) this.accepted.add(moduleJobUrl(job))
     }
 
     const rollback = this.evict(this.accepted)
@@ -769,10 +825,13 @@ class Hmr extends Service {
     const list = [...urls]
     // CommonJS-only files have no loadCache entry to restore.
     const cached = new Set(this.esmUrls())
-    for (const url of list) {
-      if (cached.has(url)) {
-        esmBackup.set(url, Map.prototype.get.call(this.internal.loadCache, url))
-        Map.prototype.delete.call(this.internal.loadCache, url)
+    const esmCache = this.esmCacheMap()
+    if (esmCache !== undefined) {
+      for (const url of list) {
+        if (cached.has(url)) {
+          esmBackup.set(url, Map.prototype.get.call(esmCache, url))
+          Map.prototype.delete.call(esmCache, url)
+        }
       }
     }
     for (const filepath of list.filter(url => url.startsWith('file:')).map(url => fileURLToPath(url))) {
@@ -783,7 +842,7 @@ class Hmr extends Service {
       }
     }
     return () => {
-      for (const [url, job] of esmBackup) Map.prototype.set.call(this.internal.loadCache, url, job)
+      if (esmCache !== undefined) for (const [url, job] of esmBackup) Map.prototype.set.call(esmCache, url, job)
       for (const [filepath, module] of cjsBackup) cache[filepath] = module
     }
   }
@@ -803,8 +862,8 @@ class Hmr extends Service {
     const add = (parent: string, child: string) => {
       importers.set(child, (importers.get(child) ?? new Set()).add(parent))
     }
-    await Promise.all([...moduleJobs(this.internal)].map(async (job) => {
-      for (const child of await linkedJobs(job)) add(job.url, child.url)
+    await Promise.all([...this.moduleJobs()].map(async (job) => {
+      for (const child of await linkedJobs(job)) add(moduleJobUrl(job), moduleJobUrl(child))
     }))
     for (const [filename, module] of Object.entries(commonJsCache())) {
       // Code that writes `require.cache` directly can store objects that are not Node modules.
@@ -1069,13 +1128,6 @@ function commonJsCache(): NodeJS.Dict<NodeJS.Module> {
   // Node's type declares the cache present for every `require`.
   const cache: unknown = Reflect.get(createRequire(import.meta.url), 'cache')
   return (cache ?? {}) as NodeJS.Dict<NodeJS.Module>
-}
-
-/** Every module job in the loader cache; Node's `LoadCache` maps each URL to per-type jobs. */
-function* moduleJobs(internal: ModuleLoader): Generator<ModuleJob> {
-  for (const value of Map.prototype.values.call(internal.loadCache) as Iterable<Partial<Record<string, ModuleJob>>>) {
-    yield* Object.values(value).filter(job => job !== undefined)
-  }
 }
 
 /**

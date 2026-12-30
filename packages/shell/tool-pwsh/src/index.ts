@@ -27,6 +27,7 @@ import { processJob, processOutcome, processSources, ringDelta } from './backgro
 import type { ProcessJobHooks } from './background.ts'
 import { renderPwshJobRead, renderPwshPromoted, renderPwshResult } from './render.ts'
 import type { RenderablePwshResult } from './render.ts'
+import { legacyWindowsPowerShellGuidance } from './environment.ts'
 
 declare module '@deepseek-ai/dsh-jobs' {
   interface JobKindMap {
@@ -277,11 +278,13 @@ export function apply(ctx: Context, config: Config = {}): void {
   }
   /* jscpd:ignore-end */
 
+  const environmentGuidance = legacyWindowsPowerShellGuidance()
+  const pwshGuidance = 'Non-zero exits are reported as `[exit code: N]` markers; investigate failures before moving on. '
+    + 'On Windows a killed process settles as `[exit code: 1]` without a signal marker; treat a bare exit 1 after an interruption as a termination, not a command failure.'
   ctx.systemPrompt.section({
     name: 'tool:pwsh',
     order: ctx.systemPrompt.getSectionOrder('TOOL_PWSH'),
-    text: 'Non-zero exits are reported as `[exit code: N]` markers; investigate failures before moving on. '
-      + 'On Windows a killed process settles as `[exit code: 1]` without a signal marker; treat a bare exit 1 after an interruption as a termination, not a command failure.',
+    text: environmentGuidance.length === 0 ? pwshGuidance : `${pwshGuidance}\n${environmentGuidance}`,
     retirement: 'The pwsh tool is no longer available. Its guidance no longer applies.',
   })
 

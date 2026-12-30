@@ -37,3 +37,37 @@ body {
 [data-dsh-automatic-focus]:focus:focus-visible {
   outline: none;
 }
+
+/* Legacy Windows (Windows 7) has no GPU compositing in Chromium: live backdrop
+ * blur and perpetual animations repaint the transcript during every streamed
+ * update. The web boot shell marks the document when the UA reports NT 6.x. */
+html[data-render-tier='compat'] body {
+  --dsw-menu-backdrop-filter: none;
+  --dsw-menu-surface-fill: #fcfdfe;
+  --dsw-specific-menu: #fcfdfe;
+}
+
+html[data-render-tier='compat'] body[data-ds-dark-theme] {
+  --dsw-menu-surface-fill: #303136;
+  --dsw-specific-menu: #303136;
+}
+
+html[data-render-tier='compat'] *,
+html[data-render-tier='compat'] *::before,
+html[data-render-tier='compat'] *::after {
+  animation-duration: 0.001ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+
+html[data-render-tier='compat'] * {
+  backdrop-filter: none !important;
+}
+
+/* Skip layout and paint for transcript rows scrolled outside the viewport; software
+ * Windows renderers otherwise reflow every historical message on each streamed update. */
+html[data-render-tier='compat'] [data-chat-flow-key] {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
+}

@@ -1,5 +1,6 @@
 /** Current-profile plugin and bundle management over shared dsh plugin operations. */
 import { randomUUID } from 'node:crypto'
+import { MessageChannel } from 'node:worker_threads'
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -51,6 +52,19 @@ import type {
   PluginOperation, PluginOperationId,
 } from './types.ts'
 export type * from './types.ts'
+
+/** Yield one macrotask between slow disk reads so Host heartbeats and concurrent RPC requests run promptly. */
+function yieldToEventLoop(): Promise<void> {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel()
+    channel.port1.once('message', () => {
+      channel.port1.close()
+      channel.port2.close()
+      resolve()
+    })
+    channel.port2.postMessage(undefined)
+  })
+}
 export { classifyInstallFailure, type InstallFailureFacts } from './install-failure.ts'
 export { PluginManagerError, type PluginManagerErrorCode } from './error.ts'
 export { InvalidInstallSpecError, parseInstallSpec, pinnedGitOrigin, type ParsedInstallSpec } from './install-spec.ts'
@@ -523,14 +537,13 @@ export class PluginManager extends TypertRemoteService {
    *   installation manifest cannot be read; Remote callers receive `gateway/internal`.
    */
   @Remote
-  listBundles(options?: ListBundlesOptions): Promise<BundleInfo[]> {
-    // The profile reads throw synchronously; starting from a resolved promise reports that as a rejection.
-    return Promise.resolve().then(() => this.listing(options?.names === undefined ? undefined : new Set(options.names)))
+  async listBundles(options?: ListBundlesOptions): Promise<BundleInfo[]> {
+    return await this.listing(options?.names === undefined ? undefined : new Set(options.names))
   }
 
   /** The `listBundles()` records, limited to `only` when given; each named record equals its full-listing record. */
-  private listing(only?: ReadonlySet<string>): BundleInfo[] {
-    return this.readBundles(only).map((bundle) => {
+  private async listing(only?: ReadonlySet<string>): Promise<BundleInfo[]> {
+    return (await this.readBundles(only)).map((bundle) => {
       const target = updateRefusal(bundle, bundle.name)
       return typeof target === 'string' ? bundle : { ...bundle, update: target.kind }
     })
@@ -558,7 +571,7 @@ export class PluginManager extends TypertRemoteService {
   }
 
   /** The bundle inventory before update eligibility; each name is read independently of the others. */
-  private readBundles(only?: ReadonlySet<string>): Omit<BundleInfo, 'update'>[] {
+  private async readBundles(only?: ReadonlySet<string>): Promise<Omit<BundleInfo, 'update'>[]> {
     const { manifest, exemptions, installation } = readProfileState(() => ({
       manifest: readProfileManifest('dsh', this.profile.dir),
       exemptions: readProfileVersionExemptions(this.profile.dir),
@@ -572,7 +585,9 @@ export class PluginManager extends TypertRemoteService {
       .filter(name => only?.has(name) ?? true)
     const bundles: Omit<BundleInfo, 'update'>[] = []
     const runtimeVersion = getDshRuntimeVersion()
+    let processed = 0
     for (const name of names) {
+      if (processed++ > 0) await yieldToEventLoop()
       const installed = dependencies.includes(name)
       const optional = OPTIONAL_BUNDLES.some(bundle => bundle === name)
       const enabled = selected.includes(name)
@@ -736,7 +751,7 @@ export class PluginManager extends TypertRemoteService {
    */
   @Remote
   async listVersions(name: string, options?: ListVersionsOptions, signal?: AbortSignal): Promise<PluginVersionList> {
-    const target = updateRefusal(this.listing(new Set([name])).find(bundle => bundle.name === name), name)
+    const target = updateRefusal((await this.listing(new Set([name]))).find(bundle => bundle.name === name), name)
     if (typeof target === 'string') return { status: 'refused', problem: 'not-updatable', reason: target, attempts: [] }
     if (target.kind === 'git') return { status: 'refused', problem: 'not-updatable', reason: `${name} is installed from Git, which lists no versions`, attempts: [] }
     const plan = registryPlan(this.registryFor(name, options?.registry), await this.registries())
@@ -799,7 +814,7 @@ export class PluginManager extends TypertRemoteService {
       if (requestId !== undefined) this.ownerContext.emit('plugin-manager/update-state', { requestId, step })
     }
     announce('checking')
-    const target = updateRefusal(this.listing(new Set([name])).find(item => item.name === name), name)
+    const target = updateRefusal((await this.listing(new Set([name]))).find(item => item.name === name), name)
     const from = typeof target === 'string' ? '' : target.installed
     const refusedBefore = (error: ManagementError): PluginUpdateResult => ({
       from, to: version, step: 'check',
@@ -1227,7 +1242,7 @@ export class PluginManager extends TypertRemoteService {
   removeBundle(name: string): Promise<ChangeResult> {
     return this.change(async (result) => {
       const installed = await this.configure(async () => {
-        const bundle = this.listing(new Set([name])).find(item => item.name === name)
+        const bundle = (await this.listing(new Set([name]))).find(item => item.name === name)
         if (bundle === undefined || !bundle.removable) throw new ManagementFailure('not-removable')
         if (this.ownerContext.get('hmr') === undefined && (this.profile.startedBundles.includes(name)
           || (bundle.error === undefined && this.bundleRows(name).some(row => [...this.ctx.loader.entries()]

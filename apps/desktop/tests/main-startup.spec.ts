@@ -109,6 +109,7 @@ const harness = await vi.hoisted(async () => {
     })
     readonly shown = deferred()
     readonly show = vi.fn(() => { this.shown.resolve() })
+    readonly showInactive = vi.fn()
     readonly hide = vi.fn()
     readonly focus = vi.fn()
     readonly moveTop = vi.fn()
@@ -3131,6 +3132,31 @@ describe('desktop main startup', () => {
     const file = join(harness.app.getPath('userData'), 'plugin-operations', 'operations.jsonl')
     await vi.waitFor(() => { expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(record) })
     expect(existsSync(join(harness.app.getPath('logs'), 'plugin-operations'))).toBe(false)
+  })
+
+  it('leaves the running Host and document in place when a saved plugin change is marked restart-required', async () => {
+    const host = await readyForUpdate()
+    const record = parsePluginOperationRecord({ runId: 'c254ab28-97c9-4382-95e6-2db9c66f98c8', transportDropped: 0,
+      operation: { id: 'c254ab28-97c9-4382-95e6-2db9c66f98c9', time: '2026-10-20T00:00:00.000Z',
+        reason: 'bundle', phase: 'settled', target: 'dsh-my-agent-evolve', stage: 'enable', enabled: true,
+        version: '0.1.0', application: 'restart-required', changed: true, restartReason: 'no-hmr' } })!
+    host.options.onPluginOperation!(record)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(host.stop).not.toHaveBeenCalled()
+    expect(harness.hosts).toHaveLength(1)
+    expect(harness.windows[0]!.urls).toEqual(['dsh-app://app/'])
+  })
+
+  it('keeps the running Host for an applied plugin change', async () => {
+    const host = await readyForUpdate()
+    const record = parsePluginOperationRecord({ runId: 'c254ab28-97c9-4382-95e6-2db9c66f98c8', transportDropped: 0,
+      operation: { id: 'c254ab28-97c9-4382-95e6-2db9c66f98c9', time: '2026-10-20T00:00:00.000Z',
+        reason: 'bundle', phase: 'settled', target: 'dsh-my-agent-evolve', stage: 'enable', enabled: true,
+        version: '0.1.0', application: 'applied', changed: true } })!
+    host.options.onPluginOperation!(record)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(host.stop).not.toHaveBeenCalled()
+    expect(harness.hosts).toHaveLength(1)
   })
 
   it('writes the Host\'s own diagnostic into a startup-phase crash report when the Host reports a fatal error before ready', async () => {

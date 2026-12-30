@@ -22,14 +22,13 @@ internal sealed class MtaDispatcher : IAsyncDisposable
             var initialized = false;
             try
             {
-                Marshal.ThrowExceptionForHR(Win32.RoInitialize(1));
-                initialized = true;
-                Win32.SetThreadDpiAwarenessContext(-4);
+                initialized = Win32.InitializeMultithreadedCom();
+                Win32.UsePerMonitorDpiThreadContext();
                 ready.SetResult(null);
                 foreach (var work in queue.GetConsumingEnumerable()) work();
             }
             catch (Exception error) { ready.TrySetException(error); }
-            finally { if (initialized) Win32.RoUninitialize(); stopped.TrySetResult(null); }
+            finally { if (initialized) Win32.UninitializeCom(); stopped.TrySetResult(null); }
         }) { IsBackground = true, Name = "dsh-cua-uia" };
         thread.SetApartmentState(ApartmentState.MTA);
         thread.Start();
@@ -77,7 +76,7 @@ internal sealed class StaDispatcher : IAsyncDisposable
         {
             try
             {
-                Win32.SetThreadDpiAwarenessContext(-4);
+                Win32.UsePerMonitorDpiThreadContext();
                 using var control = new ServiceControl();
                 _ = control.Handle;
                 service = control;

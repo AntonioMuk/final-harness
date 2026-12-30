@@ -1,5 +1,6 @@
 /** Read-only projection of the current Cordis Loader plugin entries. */
 
+import { MessageChannel } from 'node:worker_threads'
 import type { Context, FiberState } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 // Type-only: the optional agent-preset roster resolved through `ctx.get`.
@@ -86,8 +87,21 @@ export async function readPluginInventory(
   metaOf: (specifier: string, parentURL: string) => PluginLocalizedMeta | undefined,
 ): Promise<PluginInventorySnapshot> {
   const entries: PluginInventoryEntry[] = []
+  let visited = 0
   for (const entry of ctx.loader.entries()) {
     if (entry.options.group) continue
+    // Metadata reads touch many files synchronously; yield between entries so Host heartbeats stay responsive.
+    if (visited++ > 0) {
+      await new Promise<void>((resolve) => {
+        const channel = new MessageChannel()
+        channel.port1.once('message', () => {
+          channel.port1.close()
+          channel.port2.close()
+          resolve()
+        })
+        channel.port2.postMessage(undefined)
+      })
+    }
     const base = entry.parent.tree.ctx.baseUrl
     const meta = base === undefined ? undefined : metaOf(entry.options.name, base)
     const fiber = entry.fiber

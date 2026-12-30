@@ -46,7 +46,8 @@ internal static class ApplicationResolver
             instance = Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("660B90C8-73A9-4B58-8CAE-355B7F55341B"), true)!);
             return instance is IApplicationResolver resolver ? query(resolver) : null;
         }
-        catch (Exception error) when (error is COMException or InvalidCastException or TypeLoadException or NotSupportedException)
+        catch (Exception error) when (error is COMException or InvalidCastException or TypeLoadException or NotSupportedException
+            or ArgumentNullException or ArgumentException)
         {
             // Missing Shell metadata leaves the native ID and other permission attributes usable.
             return null;
